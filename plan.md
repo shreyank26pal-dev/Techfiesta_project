@@ -28,7 +28,7 @@ We are building **AcadIQ** *(working platform name)*: a **single, unified AI-Pow
 | Dimension | EE04 – Intelligent OBE & CO–PO–PSO Analytics | EE07 – AI-Based Early Warning & Student Success | EE01 – AI-Powered Personalized Engineering Learning |
 |---|---|---|---|
 | **Core Pain Point** | Manual Excel mapping, inconsistent question-to-CO tagging, opaque Bloom's coverage, rigid calculation rules, tedious NBA/ABET report prep. | Reactive advising after failure; reliance on single exam totals; inability to see *why* a student is failing or track if tutoring actually worked. | Static one-size-fits-all remedial materials; students fail advanced topics (e.g., Trees/Stacks) due to unaddressed root gaps (e.g., Pointers/Arrays). |
-| **Primary Users** | Faculty, HOD / IQAC, Admin | Faculty Advisors, HOD, Students (transparency view) | Students, Faculty (assigning/reviewing paths) |
+| **Primary Users** | Course Coordinator, Faculty, HoD, IQAC, Admin | Faculty Advisors, HoD, Students (transparency view) | Students, Faculty (assigning/reviewing paths) |
 | **Primary Inputs** | Syllabus PDFs, CO/PO/PSO definitions, Question Papers, Student Marksheets (CSV/XLSX/PDF), Indirect Surveys, Institution Rules. | EE04 student question-level marks, CO attainment trends, historical course records, optional attendance/LMS signals. | EE07 risk flags & weak COs, EE04 syllabus concepts, student diagnostic & quiz responses. |
 | **Primary Outputs** | Approved CO–PO–PSO matrices, Bloom's/coverage audits, deterministic CO/PO/PSO scores, What-If simulations, Accreditation PDF/JSON reports. | Explainable Risk Tiers (Low/Med/High), Risk Evidence Breakdown, Concept/Prereq alerts, Remedial Assignments, Before/After Intervention Efficacy. | Knowledge Graph mastery state, Diagnosed root prerequisite gaps, Personalized Learning Path, Adaptive Quizzes, Reassessment Results. |
 | **Role in Platform** | **Foundation & Data Backbone** | **Diagnostic & Intervention Orchestrator** | **Adaptive Remediation & Mastery Engine** |
@@ -53,42 +53,41 @@ Transform OBE from static compliance paperwork into a live, explainable, closed-
 
 ### 4.1 Module 1: EE04 – Intelligent OBE & CO–PO–PSO Analytics (Foundation)
 1. **Institutional & Academic Setup (Shared/Core + EE04):**
-   - Manage Institutions, Departments, Programs, Semesters, Courses, Faculty assignments, and Student enrollments.
-   - Configurable **OBE Attainment Rules Engine** per institution/program (direct/indirect weight split e.g. 80:20, target student score threshold e.g. 60%, Level 1/2/3 attainment slabs, CO-PO scaling formula).
-2. **Document Ingestion & AI Extraction:**
-   - Upload Syllabus PDF/DOCX, Question Papers (PDF/image via PyMuPDF + OCR fallback), and Student Marksheets (CSV/XLSX, question-wise or CO-wise).
-   - AI extracts CO statements from syllabus, evaluates CO quality (measurability, action verbs, ambiguity), and extracts individual questions/sub-questions (`1a`, `1b`, `2a`...) with marks.
-3. **AI-Assisted Mapping & Bloom's Classification:**
-   - Suggests **CO–PO–PSO correlation matrix** (0, 1, 2, 3) with textual justification referencing NBA/ABET PO descriptors.
-   - Classifies each extracted question by **Bloom's Taxonomy Level** (Remember, Understand, Apply, Analyze, Evaluate, Create) and suggests **Question → CO** + **Question → Concept** mappings.
-   - **Mandatory Faculty Review Gate:** All AI outputs enter as `AI_SUGGESTED`; faculty can approve, edit weight/CO, or reject before locking.
+   - Manage Institutions, Departments, Programs, Semesters, Courses, Course Coordinator & Section Faculty assignments (`core_course_instructors`), and Student enrollments.
+   - Configurable **OBE Attainment Rules Engine** per institution/program (direct/indirect weight split e.g. 80:20, target student score threshold e.g. 60%, Level 1/2/3 attainment slabs, `0/1/2/3` CO–PO correlation scaling formula).
+2. **Role-Separated Course Setup, Lesson Plans & Document Ingestion:**
+   - **Course Coordinator** uploads Syllabus PDF/DOCX and sets/locks canonical COs (`obe_course_outcomes`) and `0/1/2/3` CO–PO–PSO mappings; AI extracts COs, evaluates CO quality (measurability, action verbs, ambiguity), and suggests `1/2/3` correlation weights with NBA/ABET rationales.
+   - **Section Faculty** inherit locked COs, build **CO-aligned Lesson Plans & Teaching Materials** (`obe_lesson_plans` — also reusable by EE01), upload Question Papers (PDF/image via PyMuPDF + OCR fallback), and upload Student Marksheets (CSV/XLSX/ERP export).
+3. **AI-Assisted Question Mapping & Bloom's Classification:**
+   - Extracts individual questions/sub-questions (`1a`, `1b`, `2a`...) with marks, classifies each question by **Bloom's Taxonomy Level** (Remember, Understand, Apply, Analyze, Evaluate, Create), and suggests **Question → CO** + **Question → Concept** mappings.
+   - **Mandatory Human Review Gate:** All AI outputs enter as `AI_SUGGESTED`; Course Coordinator approves COs & CO–PO matrices, and Faculty approves Question–CO–Bloom tags before official calculation.
 4. **Assessment Coverage & Quality Audit:**
    - Detects gaps: COs under-tested (<10% marks), Bloom's imbalance (e.g., 85% Remember/Understand in an engineering core course), or marks summation mismatches.
-5. **Deterministic Attainment & Historical Analytics:**
-   - Direct CO attainment (CIA1, CIA2, Labs, End-Sem) + Indirect CO attainment (course exit survey).
-   - Deterministic PO/PSO attainment derived from approved CO–PO–PSO matrix and CO attainment values.
-   - Weak CO detection (below configurable target level, e.g., Level < 2.0 or < 60%).
-   - Multi-semester historical trend tracking across cohorts.
-6. **Differentiators:**
+5. **Deterministic Cross-Section Attainment & Historical Analytics:**
+   - Course Coordinator aggregates section marks across all batches of a course; Direct CO attainment (CIA1, CIA2, Labs, End-Sem) + Indirect CO attainment (course exit survey).
+   - Deterministic PO/PSO attainment derived from approved `1/2/3` CO–PO–PSO matrix: `Σ(CO_attainment × weight) / Σ(weight)`.
+   - Weak CO detection (below configurable target level, e.g., Level < 2.0 or < 60%) and multi-semester historical trend tracking across cohorts.
+6. **HoD Action Plans, IQAC Audit & Differentiators:**
    - **What-If Attainment Simulator:** Interactive sliders to simulate *"If CO3 improves from 1.4 to 2.2 via remediation, how do PO1, PO2, and PSO1 change?"*
-   - **Evidence-Backed Accreditation Report Generator:** Exportable structured report linking final PO/PSO tables directly to source syllabi, approved mapping rationales, question papers, and EE07/EE01 CQI actions taken.
+   - **HoD + Coordinator CQI Action Plans (`obe_cqi_action_plans`):** Replaces messy manual Excel sheets with structured corrective action plans tied to EE07/EE01 remediation outcomes, looping back into next semester's CO refinement.
+   - **IQAC Institutional Audit & Accreditation Dossier:** IQAC verifies cross-department compliance and exports evidence-backed NBA/NAAC/Principal reports linking PO/PSO tables to syllabi, `1/2/3` mapping rationales, question papers, and verified CQI actions.
 
 ### 4.2 Module 2: EE07 – AI-Based Early Warning & Student Success System
-1. **Multi-Signal Student Academic Profiling:**
-   - Aggregates question-level performance, CO-wise attainment per student, assessment trajectory (CIA1 → Quiz → CIA2 → Lab), and prior semester/prerequisite course grades (where available).
+1. **Multi-Signal & Cross-Semester Student Profiling:**
+   - Aggregates question-level performance, CO-wise attainment per student, assessment trajectory (CIA1 → Quiz → CIA2 → Lab), and longitudinal cross-semester history (`/ews/students/{id}/trajectory` + prior prerequisite course grades).
 2. **CO & Concept-Level Difficulty Detection:**
    - Identifies *which specific COs and underlying concepts* a student is failing rather than flagging a generic low total score.
    - Detects **persistent struggle patterns** (e.g., failing the same concept across multiple assessments or Bloom levels).
 3. **Prerequisite-Gap Signaling:**
    - Cross-references weak current-course COs against prerequisite concepts/courses to hypothesize upstream gaps (passed to EE01 for diagnostic confirmation).
-4. **Explainable Risk Engine (Low / Medium / High):**
-   - Uses transparent, configurable weighted criteria + trend slopes (minimum 2 data points required before raising High risk; single low quiz produces an `"Insufficient History / Early Watch"` notice, never a definitive risk label).
-   - Outputs human-readable **Risk Evidence Cards** (e.g., 3 contributing factors, exact observed data citations, confidence score, and explicit assumptions).
+4. **Configurable Explainable Risk Engine (Low / Medium / High):**
+   - Uses transparent, institutionally configurable criteria (`ews_risk_configs`: tier thresholds and signal weights) + trend slopes (minimum 2 data points required before raising High risk; single low quiz produces an `"Insufficient History / Early Watch"` notice, never a definitive risk label).
+   - Outputs human-readable **Risk Evidence Cards** (contributing factors, exact observed data citations, confidence score, and explicit assumptions).
 5. **Faculty / Advisor Success Dashboard:**
    - Cohort risk distribution, filterable by course, risk tier, weak CO, or persistent concept struggle.
    - Recommended targeted interventions (e.g., *"Assign EE01 Prerequisite Bridge: Pointers & Memory"*, *"Schedule 1:1 Office Hours"*, *"Peer Study Group"*).
-6. **Intervention Lifecycle & Efficacy Tracking:**
-   - Assign intervention → Track status (`Assigned`, `In Progress`, `Completed`, `Reassessed`) → Trigger/Link EE01 reassessment → Compare **Before vs. After** CO/concept scores and compute cohort intervention success rates.
+6. **Intervention, Offline Session & Efficacy Tracking:**
+   - Assign intervention → Track status (`Assigned`, `In Progress`, `Completed`, `Reassessed`) + log offline remedial sessions (`sessions_log`: date, attendance, faculty notes) → Trigger/Link EE01 reassessment → Compare **Before vs. After** CO/concept scores and compute cohort intervention success rates.
 
 ### 4.3 Module 3: EE01 – AI-Powered Personalized Engineering Learning
 *Central Learning Cycle: **DIAGNOSE → RECOMMEND → ASSESS → ADAPT***
@@ -115,13 +114,11 @@ Transform OBE from static compliance paperwork into a live, explainable, closed-
 
 ## 5. Core End-to-End User Workflows
 
-### Workflow 1: OBE Setup, Ingestion & Attainment (EE04)
-1. **Admin** sets up Institution, Department (CSE), Semester (Fall 2026), Program Outcomes (PO1–PO12, PSO1–PSO2), and Attainment Policy (e.g., Target ≥ 60%, Direct 80% / Indirect 20%).
-2. **Faculty** creates/opens course `CS301 – Data Structures` and uploads the Syllabus PDF.
-3. **EE04 AI Pipeline** extracts CO1–CO5, flags any weak/unmeasurable CO verbs, generates draft **CO–PO–PSO matrix** with justifications, and builds draft **Course Concept Nodes**.
-4. **Faculty** reviews, adjusts weights (e.g., changes CO3–PO2 from `2` to `3`), and clicks **Approve Mappings**.
-5. **Faculty** uploads CIA-1 and CIA-2 Question Papers (PDF) and Student Marksheets (CSV).
-6. **EE04** parses questions, suggests Question → CO & Bloom's Level mappings, audits coverage gaps, and once Faculty confirms mappings, **deterministically computes** student-level CO scores, class CO attainment, and PO/PSO attainment.
+### Workflow 1: Institutional OBE Setup, Teaching, Ingestion & Attainment (EE04)
+1. **Admin** sets up Institution, Department (CSE), Semester (Fall 2026), Program Outcomes (PO1–PO12, PSO1–PSO2), and Attainment/Risk Policies (e.g., Target ≥ 60%, Direct 80% / Indirect 20%), assigning a **Course Coordinator** and section **Faculty** to `CS301 – Data Structures`.
+2. **Course Coordinator** uploads the Syllabus PDF; **EE04 AI Pipeline** extracts CO1–CO5, flags weak action verbs, generates draft **1/2/3 CO–PO–PSO correlation matrix** with rationales, and builds draft **Course Concept Nodes**. Coordinator adjusts weights and clicks **Lock & Publish COs**.
+3. **Section Faculty** receive the locked COs, attach **CO-aligned Lesson Plans & Teaching Materials**, upload CIA-1/CIA-2 Question Papers (PDF), approve AI-suggested Question → CO & Bloom tags after reviewing coverage gaps, and upload section marksheets (CSV/ERP export).
+4. **Course Coordinator** triggers course-wide aggregation; **EE04** **deterministically computes** student-level CO scores, class CO attainment, and weighted PO/PSO attainment, then emits `AssessmentProcessed`.
 
 ### Workflow 2: Early Warning Detection & Intervention Assignment (EE04 → EE07)
 1. Upon marks ingestion in EE04, an internal `AssessmentProcessed` trigger invokes **EE07**.
@@ -136,10 +133,10 @@ Transform OBE from static compliance paperwork into a live, explainable, closed-
 4. Once mastery reaches threshold (`>= 0.70`), **Student** takes the **Adaptive Reassessment** for CO3.
 5. **EE01** sends `ReassessmentCompleted` (`after_score = 74%`) to **EE07**, which logs `+42%` improvement, updates the student's Risk Tier from `High` → `Low`, and pushes an anonymized **CQI Action & Outcome Record** to **EE04** for accreditation reporting.
 
-### Workflow 4: HOD / IQAC Review & What-If Accreditation Simulation (EE04 + EE07)
-1. **HOD / IQAC** views department-wide PO/PSO attainment heatmap across all courses.
-2. Notices `PO3 (Design/Development)` is below target due to weak `CO3` and `CO4` in `CS301`.
-3. Opens **What-If Simulator** to model post-remediation improvement, reviews EE07/EE01 intervention closure rates, and exports the **Evidence-Backed Accreditation Report**.
+### Workflow 4: HoD Action Plans, IQAC Audit & Next-Cycle Improvement (EE04 + EE07)
+1. **HoD** reviews clean standardized department CO/PO attainment reports (replacing manual Excel sheets) and notices `PO3` is below target due to weak `CO3` and `CO4` in `CS301`.
+2. **HoD + Course Coordinator** open the **What-If Simulator**, inspect EE07/EE01 remedial closure rates, and draft a formal **CQI Action Plan** (`obe_cqi_action_plans`) to refine COs/teaching plans for the next semester.
+3. **IQAC** audits compliance across all departments (verifying approved `1/2/3` mappings, Bloom balance, and CQI evidence) and exports the **Principal / NBA / NAAC Accreditation Dossier**.
 
 ---
 
@@ -290,11 +287,15 @@ erDiagram
     core_departments ||--o{ core_users : employs_or_enrolls
     core_programs ||--o{ core_program_outcomes : defines
     core_programs ||--o{ core_courses : contains
+    core_courses ||--o{ core_course_instructors : assigns
+    core_users ||--o{ core_course_instructors : teaches_or_coordinates
     core_courses ||--o{ core_enrollments : enrolls
     core_users ||--o{ core_enrollments : student_in
 
     core_institutions ||--o{ obe_attainment_configs : configures
     core_courses ||--o{ obe_course_outcomes : defines
+    core_courses ||--o{ obe_lesson_plans : plans_teaching
+    obe_course_outcomes ||--o{ obe_lesson_plans : aligned_to
     core_courses ||--o{ obe_documents : stores
     core_courses ||--o{ obe_assessments : conducts
     obe_course_outcomes ||--o{ obe_co_po_mappings : maps_to
@@ -306,7 +307,9 @@ erDiagram
     core_users ||--o{ obe_student_question_marks : earns
     core_courses ||--o{ obe_attainment_snapshots : records
     core_courses ||--o{ obe_cqi_logs : logs_cqi
+    core_courses ||--o{ obe_cqi_action_plans : plans_cqi
 
+    core_institutions ||--o{ ews_risk_configs : configures_risk
     core_users ||--o{ ews_student_risk_profiles : evaluated_in
     core_courses ||--o{ ews_student_risk_profiles : scoped_to
     ews_student_risk_profiles ||--o{ ews_interventions : triggers
@@ -333,8 +336,9 @@ erDiagram
 | `core_institutions` | `id (UUID PK)`, `name`, `code`, `accreditation_body (NBA/ABET)` | Multi-tenant root entity. |
 | `core_departments` | `id (PK)`, `institution_id (FK)`, `name`, `code` | Academic department (e.g., CSE). |
 | `core_programs` | `id (PK)`, `department_id (FK)`, `name`, `degree_type` | e.g., B.Tech Computer Engineering. |
-| `core_users` | `id (UUID PK = Supabase Auth UID)`, `email`, `full_name`, `role (ADMIN/FACULTY/HOD/STUDENT)`, `department_id (FK)`, `roll_number (nullable)` | Unified identity and RBAC role. |
-| `core_courses` | `id (PK)`, `program_id (FK)`, `code`, `title`, `semester`, `academic_year`, `faculty_id (FK)`, `prerequisite_course_ids (JSONB)` | Course catalog & faculty ownership. |
+| `core_users` | `id (UUID PK = Supabase Auth UID)`, `email`, `full_name`, `role (ADMIN/FACULTY/HOD/IQAC/STUDENT)`, `department_id (FK)`, `roll_number (nullable)` | Unified identity and RBAC base role. |
+| `core_courses` | `id (PK)`, `program_id (FK)`, `code`, `title`, `semester`, `academic_year`, `coordinator_id (FK)`, `prerequisite_course_ids (JSONB)` | Course catalog & Course Coordinator ownership. |
+| `core_course_instructors` | `id (PK)`, `course_id (FK)`, `faculty_id (FK)`, `section_name (A/B/C)`, `is_coordinator (bool)` | Separates Course Coordinator from section Faculty. |
 | `core_enrollments` | `id (PK)`, `course_id (FK)`, `student_id (FK)`, `status (ACTIVE/COMPLETED)` | Links students to courses. |
 | `core_program_outcomes` | `id (PK)`, `program_id (FK)`, `code (PO1..PO12 / PSO1..PSO2)`, `type (PO/PSO)`, `title`, `description` | Official PO & PSO definitions. |
 
@@ -351,14 +355,17 @@ erDiagram
 | `obe_student_question_marks` | `id (PK)`, `question_id (FK)`, `student_id (FK)`, `marks_obtained`, `is_absent (bool)` | Granular observed student scores. |
 | `obe_student_co_scores` | `id (PK)`, `student_id (FK)`, `course_id (FK)`, `assessment_id (FK, nullable for aggregate)`, `co_id (FK)`, `score_pct`, `max_possible`, `obtained_marks`, `computed_at` | Deterministic per-student CO attainment cache. |
 | `obe_attainment_snapshots` | `id (PK)`, `course_id (FK)`, `config_id (FK)`, `co_attainment_json`, `po_attainment_json`, `weak_cos_json`, `coverage_gaps_json`, `is_official (bool)`, `created_at` | Immutable calculation snapshots for historical tracking & reports. |
-| `obe_cqi_logs` | `id (PK)`, `course_id (FK)`, `co_id (FK)`, `source_module (EE07/EE01)`, `action_summary`, `participants_count`, `avg_pre_score`, `avg_post_score`, `created_at` | Closed-loop CQI evidence for accreditation. |
+| `obe_cqi_logs` | `id (PK)`, `course_id (FK)`, `co_id (FK)`, `source_module (EE07/EE01)`, `action_summary`, `participants_count`, `avg_pre_score`, `avg_post_score`, `created_at` | Closed-loop CQI telemetry for accreditation. |
+| `obe_lesson_plans` | `id (PK)`, `course_id (FK)`, `co_id (FK)`, `faculty_id (FK)`, `lecture_no`, `topic`, `materials_json`, `delivery_status` | Faculty CO-aligned lesson plans & materials (reusable by EE01). |
+| `obe_cqi_action_plans` | `id (PK)`, `course_id (FK)`, `co_id (FK)`, `drafted_by_hod_id (FK)`, `coordinator_id (FK)`, `weakness_summary`, `planned_actions`, `target_semester`, `iqac_audit_status (DRAFT/SUBMITTED/VERIFIED)` | HoD + Course Coordinator CQI plans audited by IQAC. |
 
 #### C. EE07 Tables (`ews_*`)
 | Table | Key Columns | Purpose |
 |---|---|---|
+| `ews_risk_configs` | `id (PK)`, `institution_id (FK)`, `low_max (35)`, `medium_max (65)`, `signal_weights_json`, `min_assessments_for_high (2)` | Transparent configurable risk thresholds & weights. |
 | `ews_student_risk_profiles` | `id (PK)`, `student_id (FK)`, `course_id (FK)`, `risk_tier (LOW/MEDIUM/HIGH/INSUFFICIENT_DATA)`, `risk_score (0..100)`, `confidence (0..1)`, `weak_co_ids (JSONB)`, `weak_concept_ids (JSONB)`, `evidence_factors (JSONB)`, `assumptions (JSONB)`, `evaluated_at` | Explainable, multi-signal student risk state. |
 | `ews_risk_history` | `id (PK)`, `student_id (FK)`, `course_id (FK)`, `assessment_id (FK)`, `risk_tier`, `risk_score`, `snapshot_date` | Longitudinal risk trajectory. |
-| `ews_interventions` | `id (PK)`, `risk_profile_id (FK)`, `student_id (FK)`, `course_id (FK)`, `assigned_by (FK)`, `intervention_type (EE01_PATH/OFFICE_HOURS/PEER_GROUP/PREREQ_BRIDGE)`, `target_co_ids (JSONB)`, `target_concept_ids (JSONB)`, `recommended_rationale`, `status (RECOMMENDED/ASSIGNED/IN_PROGRESS/COMPLETED/ESCALATED)`, `before_score_pct`, `due_date`, `created_at` | Remedial tracking record. |
+| `ews_interventions` | `id (PK)`, `risk_profile_id (FK)`, `student_id (FK)`, `course_id (FK)`, `assigned_by (FK)`, `intervention_type (EE01_PATH/OFFICE_HOURS/PEER_GROUP/PREREQ_BRIDGE)`, `target_co_ids (JSONB)`, `target_concept_ids (JSONB)`, `recommended_rationale`, `sessions_log (JSONB)`, `status (RECOMMENDED/ASSIGNED/IN_PROGRESS/COMPLETED/ESCALATED)`, `before_score_pct`, `due_date`, `created_at` | Remedial tracking + offline session attendance/notes. |
 | `ews_intervention_outcomes` | `id (PK)`, `intervention_id (FK)`, `reassessment_source (EE01/EE04)`, `before_score_pct`, `after_score_pct`, `delta_pct`, `risk_tier_before`, `risk_tier_after`, `efficacy_label (IMPROVED/PARTIAL/NO_CHANGE)`, `recorded_at` | Before-and-after impact verification. |
 
 #### D. EE01 Tables (`lrn_*`)
@@ -386,39 +393,46 @@ erDiagram
 |---|---|---|---|
 | `GET` | `/core/me` | All | Current user profile, role, department, and course scope. |
 | `POST/GET` | `/core/institutions`, `/core/departments`, `/core/programs` | Admin, HOD | Academic hierarchy CRUD. |
-| `POST/GET` | `/core/courses` | Admin, Faculty, HOD | Create/list courses; `GET /core/courses/{id}` returns overview. |
+| `POST/GET` | `/core/courses` | Admin, C. Coord., Faculty, HoD, IQAC | Create/list courses; `GET /core/courses/{id}` returns overview. |
+| `POST/GET` | `/core/courses/{id}/instructors` | Admin, C. Coord., HoD | Assign Course Coordinator and section Faculty (`A/B/C`). |
 | `POST` | `/core/courses/{id}/enrollments/bulk` | Admin, Faculty | Enroll students via CSV/JSON. |
 | `GET` | `/core/courses/{id}/students` | Admin, Faculty, HOD | List enrolled students (privacy-filtered). |
 
 ### 10.2 EE04 Endpoints (`/api/v1/obe`)
 | Method | Endpoint | Roles | Purpose |
 |---|---|---|---|
-| `GET/PUT` | `/obe/configs/{institution_id}` | Admin, HOD | Configure attainment thresholds, direct/indirect weights, formula type. |
-| `POST` | `/obe/courses/{course_id}/documents/upload` | Faculty | Upload syllabus, question paper, or marksheet file. |
-| `POST` | `/obe/documents/{doc_id}/extract-cos` | Faculty | AI-assisted CO extraction + CO quality lint from syllabus. |
-| `POST/PUT` | `/obe/courses/{course_id}/cos` | Faculty | Save/approve COs (`status=APPROVED`). |
-| `POST` | `/obe/courses/{course_id}/mappings/suggest` | Faculty | AI-assisted CO–PO–PSO matrix generation with rationales. |
-| `PUT` | `/obe/courses/{course_id}/mappings/approve` | Faculty | Bulk edit & approve CO–PO–PSO matrix. |
-| `POST` | `/obe/assessments/{assessment_id}/parse-paper` | Faculty | Extract questions/subquestions, suggest CO + Bloom + concept tags. |
-| `PUT` | `/obe/assessments/{assessment_id}/questions/approve` | Faculty | Approve/edit Question–CO–Bloom mappings + get coverage audit. |
-| `POST` | `/obe/assessments/{assessment_id}/marks/upload` | Faculty | Ingest CSV/XLSX marksheet; triggers deterministic calculation + `AssessmentProcessed` event. |
-| `POST` | `/obe/courses/{course_id}/indirect-survey` | Faculty | Submit indirect CO exit survey ratings. |
-| `GET` | `/obe/courses/{course_id}/attainment` | Faculty, HOD | Deterministic CO, PO, PSO attainment, weak COs, coverage gaps. |
-| `POST` | `/obe/courses/{course_id}/what-if` | Faculty, HOD | Run non-persistent What-If CO→PO/PSO simulation. |
-| `GET` | `/obe/departments/{dept_id}/analytics` | HOD, Admin | Cross-course PO/PSO heatmaps & semester trends. |
-| `POST` | `/obe/courses/{course_id}/reports/accreditation` | Faculty, HOD | Generate evidence-backed accreditation report (PDF/JSON). |
+| `GET/PUT` | `/obe/configs/{institution_id}` | Admin, IQAC, HoD | Configure attainment thresholds, direct/indirect weights, `0/1/2/3` PO scaling. |
+| `POST` | `/obe/courses/{course_id}/documents/upload` | C. Coord., Faculty | Upload syllabus, question paper, or marksheet file. |
+| `POST` | `/obe/documents/{doc_id}/extract-cos` | C. Coord. | AI-assisted CO extraction + CO quality lint from syllabus. |
+| `POST/PUT` | `/obe/courses/{course_id}/cos` | C. Coord. | Save/lock official COs (`status=APPROVED`). |
+| `POST` | `/obe/courses/{course_id}/mappings/suggest` | C. Coord. | AI-assisted `1/2/3` CO–PO–PSO matrix generation with rationales. |
+| `PUT` | `/obe/courses/{course_id}/mappings/approve` | C. Coord. | Bulk edit & lock `0/1/2/3` CO–PO–PSO matrix. |
+| `POST/GET` | `/obe/courses/{course_id}/lesson-plans` | Faculty, C. Coord. | Create/list CO-aligned lesson plans & teaching materials. |
+| `POST` | `/obe/assessments/{assessment_id}/parse-paper` | Faculty, C. Coord. | Extract questions/subquestions, suggest CO + Bloom + concept tags. |
+| `PUT` | `/obe/assessments/{assessment_id}/questions/approve` | Faculty, C. Coord. | Approve/edit Question–CO–Bloom mappings + get coverage audit. |
+| `POST` | `/obe/assessments/{assessment_id}/marks/upload` | Faculty, C. Coord. | Ingest section CSV/XLSX/ERP marksheet; Coordinator aggregation triggers `AssessmentProcessed`. |
+| `POST` | `/obe/courses/{course_id}/indirect-survey` | C. Coord., Faculty | Submit indirect CO exit survey ratings. |
+| `GET` | `/obe/courses/{course_id}/attainment` | C. Coord., Faculty, HoD, IQAC | Deterministic CO, weighted PO, PSO attainment, weak COs, coverage gaps. |
+| `POST` | `/obe/courses/{course_id}/what-if` | C. Coord., HoD, IQAC | Run non-persistent What-If CO→PO/PSO simulation. |
+| `GET` | `/obe/departments/{dept_id}/analytics` | HoD, IQAC, Admin | Clean cross-course PO/PSO heatmaps & semester trends. |
+| `POST/GET` | `/obe/courses/{course_id}/cqi-action-plans` | HoD, C. Coord., IQAC | Draft/review CQI action plans for next semester cycle. |
+| `GET` | `/obe/iqac/audit` | IQAC, Admin | Cross-department compliance audit (locked mappings, surveys, CQI closure). |
+| `POST` | `/obe/iqac/reports/accreditation` | IQAC, HoD, C. Coord. | Generate Principal / NBA / NAAC evidence-backed accreditation dossier (PDF/JSON). |
 
 ### 10.3 EE07 Endpoints (`/api/v1/ews`)
 | Method | Endpoint | Roles | Purpose |
 |---|---|---|---|
-| `POST` | `/ews/courses/{course_id}/evaluate` | Faculty, System | Run/refresh cohort risk evaluation (also auto-triggered by EE04). |
-| `GET` | `/ews/courses/{course_id}/dashboard` | Faculty, HOD | Cohort risk summary, distribution, weak CO/concept clusters. |
-| `GET` | `/ews/courses/{course_id}/students` | Faculty, HOD | Filterable student risk list with tier, score, trend, top factor. |
-| `GET` | `/ews/students/{student_id}/courses/{course_id}/profile` | Faculty, HOD, Student (self) | Full explainable risk profile, CO trajectory, prerequisite alerts, assumptions. |
-| `POST` | `/ews/interventions` | Faculty | Assign intervention (optionally triggers EE01 learning path creation). |
-| `PATCH` | `/ews/interventions/{id}` | Faculty | Update intervention notes/status. |
-| `GET` | `/ews/courses/{course_id}/interventions` | Faculty, HOD | List interventions and before/after efficacy metrics. |
-| `GET` | `/ews/departments/{dept_id}/efficacy` | HOD, Admin | Department-wide intervention ROI & risk reduction metrics. |
+| `GET/PUT` | `/ews/configs/{institution_id}` | Admin, IQAC, HoD | Configure Low/Med/High risk thresholds and signal weights. |
+| `POST` | `/ews/courses/{course_id}/evaluate` | Faculty, C. Coord., System | Run/refresh cohort risk evaluation (also auto-triggered by EE04). |
+| `GET` | `/ews/courses/{course_id}/dashboard` | Faculty, C. Coord., HoD | Cohort risk summary, distribution, weak CO/concept clusters. |
+| `GET` | `/ews/courses/{course_id}/students` | Faculty, C. Coord., HoD | Filterable student risk list with tier, score, trend, top factor. |
+| `GET` | `/ews/students/{student_id}/courses/{course_id}/profile` | Faculty, C. Coord., HoD, Student (self) | Full explainable risk profile, CO trajectory, prerequisite alerts, assumptions. |
+| `GET` | `/ews/students/{student_id}/trajectory` | Faculty, HoD, Student (self) | Longitudinal cross-semester performance & risk history. |
+| `POST` | `/ews/interventions` | Faculty, C. Coord. | Assign intervention (optionally triggers EE01 learning path creation). |
+| `POST` | `/ews/interventions/{id}/sessions` | Faculty | Log offline remedial session attendance, date & advisor notes. |
+| `PATCH` | `/ews/interventions/{id}` | Faculty, C. Coord. | Update intervention notes/status. |
+| `GET` | `/ews/courses/{course_id}/interventions` | Faculty, C. Coord., HoD | List interventions and before/after efficacy metrics. |
+| `GET` | `/ews/departments/{dept_id}/efficacy` | HoD, IQAC, Admin | Department-wide intervention ROI & risk reduction metrics. |
 
 ### 10.4 EE01 Endpoints (`/api/v1/learning`)
 | Method | Endpoint | Roles | Purpose |
@@ -560,17 +574,17 @@ All inter-module data exchange uses versioned Pydantic schemas in `backend/app/s
 
 ## 13. Role-Based Access & Permission Design
 
-| Capability / Resource | Admin | Faculty | HOD / IQAC | Student |
-|---|---|---|---|---|
-| Institution, Dept, User, Rule Config | Full CRUD | Read Config | Read + Dept Analytics | None |
-| Course Creation & Enrollment | Full CRUD | Manage Assigned Courses | Read Dept Courses | Read Enrolled |
-| Upload Syllabus, QPs, Marksheets | Read | Upload & Delete (Own Courses) | Read | None |
-| Approve AI COs & Mappings (EE04) | Read | Approve / Edit (Own Courses) | Read + Audit | None |
-| View Student-Level Marks & Risk (EE07) | Metadata Only | Own Course Students | Dept Aggregate + Flagged Escalations | **Own Profile Only** |
-| Assign Interventions (EE07) | None | Full (Own Courses) | View Efficacy | View Own Assigned Interventions |
-| Concept Graph Editing (EE01) | None | Edit (Own Courses) | Read | Read Only |
-| Adaptive Paths, Quizzes, Reassessment (EE01) | None | View Student Progress & Persistent Flags | View Aggregate CQI | **Full (Own Learning Only)** |
-| Accreditation Reports & What-If (EE04) | Export | Generate (Own Courses) | Generate (Dept/Program) | None |
+| Capability / Resource | Admin | C. Coord. | Faculty | HoD | IQAC | Student |
+|---|---|---|---|---|---|---|
+| Institution, Dept, User, OBE/Risk Config | Full CRUD | Read Config | Read Config | Read + Dept Analytics | Read + Audit Standards | None |
+| Course Creation, Coordinator & Enrollment | Full CRUD | Manage Own Course | View Assigned Section | Read Dept Courses | Read All Depts | Read Enrolled |
+| Set & Lock COs + `1/2/3` CO–PO–PSO Matrix | Read | **Full (Own Course)** | Read Locked COs | Read + Audit | Audit Compliance | None |
+| Lesson Plans, QPs & Section Marks Upload | Read | Own Course + Aggregate | **Full (Own Section)** | Read | Audit | None |
+| View Student Marks & Risk (EE07) | Metadata Only | Course Cohort | Own Section Students | Dept Aggregate + Escalations | Anonymized Stats Only | **Own Profile Only** |
+| Assign Interventions & Remedial Sessions | None | Full (Own Course) | Full (Own Section) | View Efficacy | View Aggregate CQI | View Own Assigned |
+| Concept Graph Editing (EE01) | None | Edit (Own Course) | Suggest / View | Read | Read | Read Only |
+| Adaptive Paths, Quizzes, Reassessment (EE01) | None | View Course Progress | View Section Progress | View Aggregate CQI | Verify CQI Closure | **Full (Own Learning)** |
+| CQI Action Plans & Principal/NBA Reports | Export | Draft Action Plans | Input Feedback | **Draft Dept Action Plans** | **Final Institutional Dossier** | None |
 
 **Privacy & Security Controls:**
 - **FastAPI RBAC Dependencies:** `require_role([Role.FACULTY, Role.HOD])` + course-ownership verification (`verify_faculty_owns_course`) on every route.
@@ -588,11 +602,12 @@ All inter-module data exchange uses versioned Pydantic schemas in `backend/app/s
 - `DataTable.tsx`, `MetricCard.tsx`, `FileDropzone.tsx`, `ConfirmApprovalModal.tsx`
 
 ### Module 1: EE04 Pages (`frontend/src/modules/ee04/`)
-1. `AdminSetupPage.tsx` — Institution, departments, users, and **Attainment Rule Configurator** (Admin).
-2. `CourseOBESetupPage.tsx` — Syllabus upload, AI CO Extraction & Quality Linter, interactive **CO–PO–PSO Approval Matrix** with AI rationale tooltips.
-3. `AssessmentIntelligencePage.tsx` — Question Paper PDF upload, split-pane **Question Extraction & Bloom/CO Review**, Coverage Gap Alert Banner, Marksheet CSV upload.
-4. `AttainmentDashboardPage.tsx` — Recharts CO bar charts, PO/PSO radar/bar charts, Weak CO highlights, historical multi-semester trend line, **What-If Simulator** drawer, and **Accreditation Report Export**.
-5. `HODOverviewPage.tsx` — Department-wide cross-course PO/PSO heatmap & CQI closed-loop summary (HOD/IQAC).
+1. `AdminSetupPage.tsx` — Institution, departments, users, and **Attainment & Risk Rule Configurators** (Admin).
+2. `CourseOBESetupPage.tsx` — Syllabus upload, AI CO Extraction & Quality Linter, interactive **`0/1/2/3` CO–PO–PSO Approval Matrix** (Course Coordinator) + **CO Lesson Plan & Material Manager** (Faculty).
+3. `AssessmentIntelligencePage.tsx` — Question Paper PDF upload, split-pane **Question Extraction & Bloom/CO Review**, Coverage Gap Alert Banner, Section Marksheet CSV/ERP upload.
+4. `AttainmentDashboardPage.tsx` — Recharts CO bar charts, weighted PO/PSO radar/bar charts, Weak CO highlights, historical multi-semester trend line, **What-If Simulator** drawer.
+5. `HODOverviewPage.tsx` — Clean department-wide cross-course PO/PSO heatmap & **CQI Action Plan Drafter** (HoD + Course Coordinator).
+6. `IQACAuditPage.tsx` — Institution-wide compliance checklist, CQI closure verification, and **Principal / NBA / NAAC Accreditation Dossier Export** (IQAC).
 
 ### Module 2: EE07 Pages (`frontend/src/modules/ee07/`)
 1. `EarlyWarningDashboardPage.tsx` — Cohort Risk KPIs (High/Med/Low), Risk Distribution Pie/Bar (Recharts), CO-wise Struggle Heatmap, searchable/filterable Student Risk Table.
@@ -810,20 +825,20 @@ Assuming a **36-to-48-Hour Hackathon Sprint** (easily scalable to a multi-week b
 > **Demo Persona Setup:** *Department of Computer Engineering — `CS301: Data Structures` (60 students), showcasing ONE seamless storyline.*
 
 1. **Minute 0:00–0:45 — The Hook & Problem:** Briefly contrast traditional Excel OBE spreadsheets + late failure notices with **AcadIQ's closed-loop intelligence**.
-2. **Minute 0:45–1:50 — EE04 (Faculty View):**
-   - Show uploaded `CS301` Syllabus & `CIA-2` Question Paper. Highlight **AI-Suggested vs. Faculty-Approved** CO–PO matrix and Bloom's coverage gap alert (*"CO3 only tested at 15% Apply level"*).
-   - Upload `CS301_CIA2_Marks.csv` → Deterministic CO & PO/PSO attainment updates instantly. Show **What-If Simulator** previewing how raising CO3 boosts PO2/PSO1.
+2. **Minute 0:45–1:50 — EE04 (Course Coordinator → Section Faculty View):**
+   - **Course Coordinator** locks COs & `1/2/3` CO–PO–PSO correlation matrix; **Section Faculty** inherits locked COs, attaches CO-mapped lesson material, audits `CIA-2` QP Bloom coverage (*"CO3 only tested at 15% Apply level"*), and uploads `CS301_CIA2_Marks.csv`.
+   - Deterministic CO & weighted PO/PSO attainment updates instantly; show **What-If Simulator** previewing how raising CO3 boosts high-weight PO2 (`3`) vs low-weight PO5 (`1`).
 3. **Minute 1:50–2:55 — EE07 (Faculty Advisor View):**
    - Switch seamlessly to the **Early Warning** tab (data automatically refreshed from EE04).
    - Click high-risk student **Aarav Sharma** → Show **Explainable Evidence Card** (*CIA1 CO2: 45% → CIA2 CO3: 32%, Apply-level errors, suspected Pointers/Linked List gap—not a black-box score*).
    - Click **"Assign Personalized EE01 Remediation"**.
 4. **Minute 2:55–4:05 — EE01 (Student View):**
-   - Switch to **Student Login (Aarav)** → Open **My Learning Path** showing the transparent recommendation reason.
+   - Switch to **Student Login (Aarav)** → Open **My Learning Path** showing the transparent recommendation reason and Faculty's CO-linked study material.
    - Show the **Concept Dependency Graph** tracing `Stacks & Queues → Linked Lists → Pointers (Red Root Gap)`.
    - Answer 2 adaptive practice questions (showing live difficulty adjustment & micro-hint) → Complete the **Adaptive Reassessment** (`74%`).
-5. **Minute 4:05–5:00 — Closed Loop Verified (EE07 + HOD View):**
-   - Switch back to **Faculty / HOD View**: EE07 Intervention Tracker shows Aarav's **Before (`32%`) → After (`74%`, `+42%`)** delta and Risk Tier drop (`High → Low`).
-   - Open **HOD Accreditation Report Export**, showing the verified CQI action logged automatically as accreditation evidence.
+5. **Minute 4:05–5:00 — Closed Loop Verified (HoD Action Plan → IQAC NBA/Principal Dossier):**
+   - Switch to **HoD View**: EE07 Intervention Tracker shows Aarav's **Before (`32%`) → After (`74%`, `+42%`)** delta (`High → Low`), and HoD + Coordinator save a **CQI Action Plan** for next semester.
+   - Switch to **IQAC View**: Audit shows 100% compliance & CQI closure across departments, exporting the official **Principal / NBA Accreditation Dossier**.
 
 ---
 *End of `plan.md` — Ready for Phase 0 environment bootstrap and parallel team execution.*
