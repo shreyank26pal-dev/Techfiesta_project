@@ -1,0 +1,19 @@
+{
+  "event_type": "InterventionAssigned",
+  "version": "1.0",
+  "intervention_id": "int-fixture-001",
+  "student_id": "stu-aarav",
+  "course_id": "course-cs301",
+  "risk_context": {
+    "risk_tier": "HIGH",
+    "risk_score": 76.4,
+    "confidence": 0.85,
+    "evidence_summary": [
+      "CO3 score dropped from 48% (CIA1) to 32.5% (CIA2)",
+      "0/2 Apply-level questions answered correctly on Stacks/Queues"
+    ]
+  },
+  "target_co_ids": ["co-cs301-co3"],
+  "suspected_weak_concepts": ["stacks", "linked-lists"],
+  "baseline_score_pct": 32.5
+}

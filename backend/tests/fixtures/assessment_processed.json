@@ -1,0 +1,28 @@
+{
+  "event_type": "AssessmentProcessed",
+  "version": "1.0",
+  "course_id": "course-cs301",
+  "assessment_id": "assess-cia2",
+  "assessment_name": "CIA-2",
+  "conducted_at": "2026-10-15T10:00:00Z",
+  "weak_course_cos": [
+    {
+      "co_id": "co-cs301-co3",
+      "co_code": "CO3",
+      "class_attainment_level": 1.2,
+      "target_level": 2.0
+    }
+  ],
+  "student_co_scores": [
+    {
+      "student_id": "stu-aarav",
+      "co_id": "co-cs301-co3",
+      "co_code": "CO3",
+      "obtained_marks": 6.5,
+      "max_marks": 20.0,
+      "score_pct": 32.5,
+      "bloom_breakdown": { "Understand": 50.0, "Apply": 20.0 },
+      "concept_tags": ["stacks", "queues", "linked-lists"]
+    }
+  ]
+}
