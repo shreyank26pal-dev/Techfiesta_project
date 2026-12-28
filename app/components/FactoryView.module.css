@@ -1,0 +1,310 @@
+.factory {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.workspace {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding-right: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.refreshButton {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  border: 1px solid transparent;
+  /* White fill with a soft northern-lights gradient border. */
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(120deg, #a7f3d0, #bae6fd, #ddd6fe, #fed7aa) border-box;
+  color: var(--color-on-surface-variant);
+  transition:
+    color var(--motion-state),
+    box-shadow var(--motion-state);
+}
+
+.refreshButton:hover {
+  background:
+    linear-gradient(
+        120deg,
+        rgba(167, 243, 208, 0.28),
+        rgba(186, 230, 253, 0.28),
+        rgba(221, 214, 254, 0.28),
+        rgba(254, 215, 170, 0.28)
+      )
+      padding-box,
+    linear-gradient(120deg, #a7f3d0, #bae6fd, #ddd6fe, #fed7aa) border-box;
+  color: var(--color-on-surface);
+  box-shadow: 0 0 10px rgba(186, 230, 253, 0.35);
+}
+
+.refreshButton:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 2px;
+}
+
+.refreshIcon {
+  display: block;
+}
+
+.refreshIconSpin {
+  animation: refreshSpin 600ms ease-in-out;
+}
+
+@keyframes refreshSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.choiceList {
+  list-style: none;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.choiceCard {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-outline-variant);
+  background-color: var(--color-surface-lowest);
+  animation: choiceIn var(--motion-enter) both;
+}
+
+.choiceCard:nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.choiceCard:nth-child(3) {
+  animation-delay: 120ms;
+}
+
+@keyframes choiceIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.promptCard {
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-outline-variant);
+  background-color: var(--color-surface-lowest);
+  animation: choiceIn var(--motion-enter) both;
+}
+
+.promptCard:focus-within {
+  border-color: var(--color-tertiary);
+}
+
+.promptInput {
+  display: block;
+  width: 100%;
+  border: none;
+  background: transparent;
+  resize: none;
+  font: inherit;
+  color: var(--color-on-surface);
+}
+
+.promptInput::placeholder {
+  color: var(--color-on-surface-variant);
+}
+
+.promptInput:focus {
+  outline: none;
+}
+
+.choiceBadge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-outline-variant);
+  background-color: var(--color-surface-low);
+  color: var(--color-on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.choiceBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.choiceLabel {
+  color: var(--color-on-surface);
+}
+
+.choiceHint {
+  color: var(--color-on-surface-variant);
+}
+
+.bagPanel {
+  width: 340px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-left: 20px;
+  border-left: 1px solid var(--color-outline-variant);
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.list li {
+  display: flex;
+}
+
+.item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+  padding: 16px 20px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-outline-variant);
+  background-color: var(--color-surface-lowest);
+  transition:
+    background-color var(--motion-state),
+    border-color var(--motion-state);
+}
+
+.item:hover {
+  background-color: var(--color-surface-low);
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 2px;
+}
+
+.itemSelected {
+  border-color: var(--color-tertiary);
+}
+
+.itemStatement {
+  color: var(--color-on-surface-variant);
+}
+
+.footer {
+  flex-shrink: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-outline-variant);
+}
+
+.actionButton {
+  width: 100%;
+  transition:
+    background-color var(--motion-state),
+    color var(--motion-state),
+    box-shadow var(--motion-state);
+}
+
+/* Northern-lights hover: doubled class raises specificity above
+   Button.module.css `.primary:hover` regardless of CSS order. */
+.actionButton.actionButton:hover {
+  background: linear-gradient(
+    110deg,
+    #a7f3d0,
+    #bae6fd,
+    #ddd6fe,
+    #fed7aa,
+    #a7f3d0
+  );
+  background-size: 300% 100%;
+  color: var(--color-on-surface);
+  box-shadow:
+    0 0 12px rgba(167, 243, 208, 0.5),
+    0 0 24px rgba(186, 230, 253, 0.35),
+    0 0 36px rgba(221, 214, 254, 0.3);
+  animation: northernLights 3s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actionButton.actionButton:hover {
+    animation: none;
+    background-size: 100% 100%;
+  }
+
+  .refreshIconSpin {
+    animation: none;
+  }
+
+  .choiceCard {
+    animation: none;
+  }
+
+  .promptCard {
+    animation: none;
+  }
+}
+
+@keyframes northernLights {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}
+
+@media (max-width: 720px) {
+  .factory {
+    flex-direction: column;
+  }
+
+  .workspace {
+    padding-right: 0;
+  }
+
+  .bagPanel {
+    width: 100%;
+    padding-left: 0;
+    padding-top: 16px;
+    border-left: none;
+    border-top: 1px solid var(--color-outline-variant);
+  }
+}
