@@ -1,11 +1,10 @@
 ---
-name: "rubric.cloud — Corporate White & Slate"
 description: "A crisp, white-dominant corporate cloud workspace design system for educators refining course outcomes, pairing pure white surfaces and sleek sans-serif typography with restrained slate-ink actions and whisper-soft gradient accents."
 ---
 
 ## Overview
 
-**rubric.cloud** is a sleek, corporate cloud workspace designed for university faculty, K-12 teachers, and curriculum leads who refine, align, and update course learning outcomes. Inspired by Notion's crisp white document workspace and Sarvam's structured enterprise clarity, the system pairs pure white card surfaces and subtle hairline gray borders with tasteful, multi-color **northern-lights** gradient washes along the top and bottom edges of UI containers.
+The project is a sleek, corporate cloud workspace designed for university faculty, K-12 teachers, and curriculum leads who refine, align, and update course learning outcomes. The system pairs pure white card surfaces and subtle hairline gray borders with tasteful, multi-color **northern-lights** gradient washes along the top and bottom edges of UI containers.
 
 The aesthetic is **Rounded Corporate Minimalist with Northern-Lights Edge Gradients**: distinctly white canvas, generous rounded corners and pill controls, subtle gray hairline borders (no black borders), solid ink/white buttons (no button gradients), and soft aurora-inspired multi-color gradients (mint, ocean blue, lavender, and warm coral) fading cleanly into pure white.
 
