@@ -1,0 +1,213 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Badge from "../components/Badge";
+import Button from "../components/Button";
+import Card from "../components/Card";
+import Tabs from "../components/Tabs";
+import * as api from "./api";
+import type { ConfirmedTag, QuestionPatch, SetupInput } from "./api";
+import CoverageReport from "./components/CoverageReport";
+import ExportPanel from "./components/ExportPanel";
+import LiveDraft from "./components/LiveDraft";
+import OptionsPanel from "./components/OptionsPanel";
+import SetupForm from "./components/SetupForm";
+import TagConfirm from "./components/TagConfirm";
+import type {
+  AcceptedFlag,
+  CourseVersion,
+  CoverageReportData,
+  Paper,
+  QuestionOption,
+} from "./types";
+import styles from "./PaperStudio.module.css";
+
+type Step = "setup" | "tags" | "build" | "export";
+
+const STEPS: { value: Step; label: string }[] = [
+  { value: "setup", label: "Setup" },
+  { value: "tags", label: "Confirm tags" },
+  { value: "build", label: "Build paper" },
+  { value: "export", label: "Export" },
+];
+
+export default function PaperStudio() {
+  const [course, setCourse] = useState<CourseVersion | null>(null);
+  const [paper, setPaper] = useState<Paper | null>(null);
+  const [coverage, setCoverage] = useState<CoverageReportData | null>(null);
+  const [step, setStep] = useState<Step>("setup");
+  const [selectedCoId, setSelectedCoId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [loadedCourse, loadedPaper, loadedCoverage] = await Promise.all([
+        api.getCourse(),
+        api.getPaper(),
+        api.getCoverage(),
+      ]);
+      setCourse(loadedCourse);
+      setPaper(loadedPaper);
+      setCoverage(loadedCoverage);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : "The course could not be loaded.",
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    // Initial data load; every setState in load() happens after an await,
+    // so nothing is set synchronously during the effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  const refresh = useCallback(async (nextPaper?: Paper) => {
+    if (nextPaper) setPaper(nextPaper);
+    setCoverage(await api.getCoverage());
+  }, []);
+
+  const handleSetup = async (input: SetupInput) => {
+    setBusy(true);
+    try {
+      const saved = await api.setupPaper(input);
+      await refresh(saved);
+      setStep("tags");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmTags = async (tags: ConfirmedTag[]) => {
+    setBusy(true);
+    try {
+      const saved = await api.confirmTags(tags);
+      await refresh(saved);
+      setStep("build");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddOption = async (qid: string, option: QuestionOption) => {
+    const saved = await api.updateQuestion(qid, {
+      text: option.text,
+      marks: option.marks,
+      co_id: option.co_id,
+      blooms_level: option.blooms_level,
+      source: option.source,
+      card: option.card,
+    });
+    await refresh(saved);
+  };
+
+  const handleUpdateQuestion = async (qid: string, patch: QuestionPatch | null) => {
+    const saved = await api.updateQuestion(qid, patch);
+    await refresh(saved);
+  };
+
+  const handleAcceptFlag = async (flag: AcceptedFlag) => {
+    const saved = await api.acceptFlag(flag);
+    await refresh(saved);
+  };
+
+  const handleApprove = async () => {
+    const saved = await api.approvePaper();
+    await refresh(saved);
+  };
+
+  if (loadError) {
+    return (
+      <div className={`${styles.page} page-canvas-bg`}>
+        <Card className={styles.retryRow}>
+          <p className="type-body-md">{loadError}</p>
+          <Button
+            onClick={() => {
+              setLoadError(null);
+              load();
+            }}
+          >
+            Try again
+          </Button>
+        </Card>
+      </div>
+    );
+  }
+
+  if (!course || !paper || !coverage) {
+    return (
+      <div className={`${styles.page} page-canvas-bg`}>
+        <p className={styles.stateNote}>Loading the approved course…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${styles.page} page-canvas-bg`}>
+      <header className={styles.header}>
+        <div className={styles.headerLeft}>
+          <h1 className="type-headline-md">Question paper studio</h1>
+          <Badge variant="dot">
+            {course.course_code} · {course.outcomes.length} approved COs
+          </Badge>
+        </div>
+        <Badge>{paper.status === "final" ? "Final" : "Draft"}</Badge>
+      </header>
+
+      <div className={styles.stepsRow}>
+        <Tabs
+          key={step}
+          items={STEPS}
+          defaultValue={step}
+          ariaLabel="Paper studio steps"
+          onValueChange={(value) => setStep(value as Step)}
+        />
+      </div>
+
+      {step === "setup" && (
+        <SetupForm course={course} paper={paper} busy={busy} onSave={handleSetup} />
+      )}
+
+      {step === "tags" && (
+        <TagConfirm
+          course={course}
+          tickedCoIds={paper.cos_tested.map((co) => co.co_id)}
+          busy={busy}
+          onConfirm={handleConfirmTags}
+          onSkip={() => setStep("build")}
+        />
+      )}
+
+      {step === "build" && (
+        <div className={styles.buildGrid}>
+          <div className={styles.buildLeft}>
+            <Card variant="aurora-bottom">
+              <CoverageReport
+                course={course}
+                coverage={coverage}
+                acceptedFlags={paper.accepted_flags}
+                selectedCoId={selectedCoId}
+                onSelectCo={setSelectedCoId}
+                onAcceptFlag={handleAcceptFlag}
+              />
+            </Card>
+            <Card>
+              <LiveDraft course={course} paper={paper} onUpdate={handleUpdateQuestion} />
+            </Card>
+          </div>
+          <Card className={styles.optionsCard}>
+            <OptionsPanel paper={paper} selectedCoId={selectedCoId} onAdd={handleAddOption} />
+          </Card>
+        </div>
+      )}
+
+      {step === "export" && (
+        <Card variant="aurora-bottom">
+          <ExportPanel paper={paper} coverage={coverage} onApprove={handleApprove} />
+        </Card>
+      )}
+    </div>
+  );
+}

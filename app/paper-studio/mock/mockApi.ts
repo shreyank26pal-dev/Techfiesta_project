@@ -1,0 +1,342 @@
+/**
+ * In-memory mock of the FastAPI backend, so every screen works before the
+ * real endpoints exist. Delays and occasional failures are faked so the
+ * loading and error states can be built now.
+ */
+
+import { computeCoverage } from "./coverage";
+import {
+  SAMPLE_BANK,
+  SAMPLE_COURSE,
+  SAMPLE_UPLOAD,
+  VARIANTS,
+  buildEmptyPaper,
+} from "./sampleData";
+import type {
+  AcceptedFlag,
+  CoTested,
+  CourseVersion,
+  CoverageReportData,
+  JustificationCard,
+  Paper,
+  Question,
+  QuestionOption,
+  SuggestedQuestion,
+} from "../types";
+import { BLOOMS_NAMES } from "../types";
+
+export interface SetupSectionInput {
+  name: string;
+  attempt: number;
+  question_count: number;
+  marks_per_question: number;
+}
+
+export interface SetupInput {
+  total_marks: number;
+  cos_tested: CoTested[];
+  sections: SetupSectionInput[];
+}
+
+const state: { course: CourseVersion; paper: Paper } = {
+  course: SAMPLE_COURSE,
+  paper: buildEmptyPaper(),
+};
+
+const pendingCards = new Map<string, JustificationCard>();
+const generationCount = new Map<string, number>();
+let optionSeq = 0;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+export async function getCourse(): Promise<CourseVersion> {
+  await sleep(200);
+  return clone(state.course);
+}
+
+export async function getPaper(): Promise<Paper> {
+  await sleep(150);
+  return clone(state.paper);
+}
+
+/** The two checks from step 1 of the plan. Throws with a readable message. */
+export async function setupPaper(input: SetupInput): Promise<Paper> {
+  await sleep(250);
+  if (input.cos_tested.length === 0) {
+    throw new Error("Tick at least one CO for this paper.");
+  }
+  for (const section of input.sections) {
+    if (section.attempt < 1 || section.attempt > section.question_count) {
+      throw new Error(
+        `Section ${section.name}: students must attempt between 1 and ${section.question_count} questions.`,
+      );
+    }
+  }
+  const attempted = input.sections.reduce(
+    (sum, s) => sum + s.attempt * s.marks_per_question,
+    0,
+  );
+  if (attempted !== input.total_marks) {
+    throw new Error(
+      `The section marks add up to ${attempted}, not the paper total of ${input.total_marks}.`,
+    );
+  }
+  const minSum = input.cos_tested.reduce((sum, co) => sum + co.min_marks, 0);
+  if (minSum > input.total_marks) {
+    throw new Error(
+      `The minimum marks of the ticked COs add up to ${minSum}, which cannot fit in ${input.total_marks} marks.`,
+    );
+  }
+
+  const sameShape =
+    JSON.stringify(input.sections) ===
+    JSON.stringify(
+      state.paper.sections.map((s) => ({
+        name: s.name,
+        attempt: s.attempt,
+        question_count: s.children.length,
+        marks_per_question: state.paper.questions[s.children[0]]?.marks ?? 0,
+      })),
+    );
+
+  const questions: Paper["questions"] = {};
+  const sections: Paper["sections"] = [];
+  let qNo = 1;
+  for (const section of input.sections) {
+    const children: string[] = [];
+    for (let i = 0; i < section.question_count; i += 1) {
+      const qid = `Q${qNo}`;
+      questions[qid] = sameShape
+        ? state.paper.questions[qid]
+        : {
+            text: null,
+            marks: section.marks_per_question,
+            co_id: null,
+            blooms_level: null,
+            tags_confirmed: false,
+            source: null,
+            card: null,
+          };
+      children.push(qid);
+      qNo += 1;
+    }
+    sections.push({ name: section.name, attempt: section.attempt, children });
+  }
+
+  state.paper = {
+    ...state.paper,
+    total_marks: input.total_marks,
+    cos_tested: input.cos_tested,
+    sections,
+    questions,
+    status: "draft",
+  };
+  return clone(state.paper);
+}
+
+/** Mock of POST /papers/{id}/upload: "reads" the sample Word paper. */
+export async function uploadPaper(): Promise<SuggestedQuestion[]> {
+  await sleep(900);
+  return clone(SAMPLE_UPLOAD);
+}
+
+export interface ConfirmedTag {
+  id: string;
+  text: string;
+  marks: number;
+  co_id: string;
+  blooms_level: number;
+}
+
+export async function confirmTags(tags: ConfirmedTag[]): Promise<Paper> {
+  await sleep(250);
+  for (const tag of tags) {
+    const q = state.paper.questions[tag.id];
+    if (!q) continue;
+    state.paper.questions[tag.id] = {
+      ...q,
+      text: tag.text,
+      marks: tag.marks,
+      co_id: tag.co_id,
+      blooms_level: tag.blooms_level,
+      tags_confirmed: true,
+      source: "uploaded",
+    };
+  }
+  return clone(state.paper);
+}
+
+export async function getCoverage(): Promise<CoverageReportData> {
+  await sleep(120);
+  return computeCoverage(state.course, state.paper);
+}
+
+function makeCard(text: string, coId: string, marks: number): JustificationCard {
+  const co = state.course.outcomes.find((o) => o.co_id === coId);
+  const verb = marks >= 10 ? "work through" : "state";
+  const scheme =
+    marks >= 10
+      ? [
+          { point: "Correct method and intermediate working", marks: Math.ceil(marks * 0.6) },
+          { point: "Final result with justification", marks: marks - Math.ceil(marks * 0.6) },
+        ]
+      : [{ point: "Correct and complete answer", marks }];
+  return {
+    reason: `The student must ${verb} ${co ? co.topics[0].toLowerCase() : "the topic"} on given material, which is what ${coId} asks for.`,
+    marking_scheme: scheme,
+    model_answer: `Outline: identify the given data, apply the standard ${co ? co.topics[0] : "course"} method, and justify the final answer in one or two lines. (${text.slice(0, 40)}…)`,
+  };
+}
+
+/**
+ * Mock of POST /factory/options. Cards arrive later through getCard, so the
+ * panel must show questions first and fill reasons in as they are written.
+ * The third regenerate for a CO fails once, to exercise the error state,
+ * and the batch after a failure comes labelled as Gemini (the fallback).
+ */
+export async function requestOptions(
+  coId: string,
+  marks: number,
+  rejectedTexts: string[],
+): Promise<QuestionOption[]> {
+  await sleep(900);
+  const count = generationCount.get(coId) ?? 0;
+  generationCount.set(coId, count + 1);
+  if (count === 2) {
+    throw new Error("The model did not answer in time. Try again.");
+  }
+  const fromFallback = count === 3;
+  const co = state.course.outcomes.find((o) => o.co_id === coId);
+  if (!co) throw new Error(`Unknown CO: ${coId}`);
+
+  const options: QuestionOption[] = [];
+  const variant = (i: number) => VARIANTS[(count + i) % VARIANTS.length];
+  const levelName = BLOOMS_NAMES[co.blooms_level] ?? "Apply";
+
+  const newTexts = [
+    `${levelName} ${co.topics[0].toLowerCase()} ${variant(0)}, and justify your conclusion.`,
+    `Using ${co.topics[1 % co.topics.length].toLowerCase()}, solve the problem ${variant(1)} and state your assumptions.`,
+    `Compare two approaches to ${co.topics[0].toLowerCase()} ${variant(2)}, and recommend one with reasons.`,
+  ].filter((text) => !rejectedTexts.includes(text));
+
+  for (const text of newTexts) {
+    optionSeq += 1;
+    const id = `opt_${optionSeq}`;
+    options.push({
+      option_id: id,
+      source: "new",
+      bank_question_id: null,
+      text,
+      marks,
+      co_id: coId,
+      blooms_level: co.blooms_level,
+      written_by: fromFallback ? "gemini" : "qwen-finetuned",
+      card: null,
+      warnings: [],
+    });
+    pendingCards.set(id, makeCard(text, coId, marks));
+  }
+
+  const bank = SAMPLE_BANK[coId] ?? [];
+  bank.slice(0, 2).forEach((text, i) => {
+    optionSeq += 1;
+    const id = `opt_${optionSeq}`;
+    options.push({
+      option_id: id,
+      source: i === 0 ? "bank" : "modified",
+      bank_question_id: `bank_${coId}_${i + 1}`,
+      text: i === 0 ? text : `${text.replace(/\.$/, "")}, ${variant(3)}.`,
+      marks,
+      co_id: coId,
+      blooms_level: co.blooms_level,
+      written_by: fromFallback ? "gemini" : "qwen",
+      card: null,
+      warnings: i === 1 ? ["Check the level"] : [],
+    });
+    pendingCards.set(id, makeCard(text, coId, marks));
+  });
+
+  return options;
+}
+
+/** The justification card for one option, written after the question. */
+export async function getCard(optionId: string): Promise<JustificationCard> {
+  await sleep(1400 + Math.random() * 1400);
+  const card = pendingCards.get(optionId);
+  if (!card) throw new Error("The reason could not be written. Regenerate this option.");
+  return clone(card);
+}
+
+export interface QuestionPatch {
+  text?: string;
+  marks?: number;
+  co_id?: string;
+  blooms_level?: number;
+  source?: Question["source"];
+  card?: JustificationCard | null;
+}
+
+/** Mock of PUT /papers/{id}/questions for one slot (add, edit or remove). */
+export async function updateQuestion(
+  qid: string,
+  patch: QuestionPatch | null,
+): Promise<Paper> {
+  await sleep(150);
+  const q = state.paper.questions[qid];
+  if (!q) throw new Error(`Unknown question slot: ${qid}`);
+  if (patch === null) {
+    state.paper.questions[qid] = {
+      text: null,
+      marks: q.marks,
+      co_id: null,
+      blooms_level: null,
+      tags_confirmed: false,
+      source: null,
+      card: null,
+    };
+  } else {
+    state.paper.questions[qid] = {
+      ...q,
+      ...patch,
+      tags_confirmed: true,
+    };
+  }
+  return clone(state.paper);
+}
+
+export async function acceptFlag(flag: AcceptedFlag): Promise<Paper> {
+  await sleep(120);
+  state.paper.accepted_flags = [
+    ...state.paper.accepted_flags.filter(
+      (f) => !(f.co_id === flag.co_id && f.flag === flag.flag),
+    ),
+    flag,
+  ];
+  return clone(state.paper);
+}
+
+export async function approvePaper(): Promise<Paper> {
+  await sleep(250);
+  state.paper.status = "final";
+  return clone(state.paper);
+}
+
+/** The question-to-CO list (GET /papers/{id}/export?format=json). */
+export async function exportJson(): Promise<string> {
+  await sleep(120);
+  const rows = Object.entries(state.paper.questions)
+    .filter(([, q]) => q.text !== null)
+    .map(([qid, q]) => ({
+      question_id: qid,
+      co_id: q.co_id,
+      blooms_level: q.blooms_level,
+      max_marks: q.marks,
+    }));
+  return JSON.stringify({ paper_id: state.paper._id, questions: rows }, null, 2);
+}
