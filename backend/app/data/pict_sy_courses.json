@@ -1,0 +1,318 @@
+{
+  "demo_sample_course": {
+    "_id": "cv_2613PC12_2026_v1",
+    "course_code": "2613PC12",
+    "legacy_code_2025": "1303102",
+    "course_title": "Computer Organization and Architecture",
+    "academic_year": "2026-27",
+    "semester": 3,
+    "status": "approved",
+    "outcomes": [
+      {
+        "co_id": "CO1",
+        "statement": "Describe the computer architecture, basic components (CPU, Main Memory, I/O Module, Registers), phases of instruction execution and floating point representation.",
+        "blooms_level": 2,
+        "topics": [
+          "Functional units and processor organization",
+          "Register organization and instruction cycle",
+          "Instruction pipeline",
+          "Integer and floating-point representation and arithmetic",
+          "RISC vs CISC architecture"
+        ]
+      },
+      {
+        "co_id": "CO2",
+        "statement": "Use efficient addressing mode which result functionally correct code for performing arithmetic and logical operations using different data types.",
+        "blooms_level": 3,
+        "topics": [
+          "Instruction sets characteristics and formats",
+          "Addressing modes and data types",
+          "Assembler directives",
+          "Data transfer, arithmetic, logical, branch, call and ret instructions"
+        ]
+      },
+      {
+        "co_id": "CO3",
+        "statement": "Illustrate concept and design principles of memory systems-cache, virtual and main memory.",
+        "blooms_level": 3,
+        "topics": [
+          "Memory hierarchy and characteristics",
+          "Cache memory principles, mapping and design",
+          "Cache coherence and MESI protocol",
+          "DRAM organization and error correction codes (ECC)",
+          "Virtual memory, paging, page faults and TLB"
+        ]
+      },
+      {
+        "co_id": "CO4",
+        "statement": "Distinguish multiple processor organizations (SISD, SIMD, MISD, MIMD) and memory architectures.",
+        "blooms_level": 4,
+        "topics": [
+          "Flynn's taxonomy: SISD, SIMD, MISD, MIMD",
+          "UMA, NUMA and CC-NUMA memory architectures",
+          "Multicore hardware and software performance issues",
+          "Heterogeneous multicore organization (CPU and GPU)",
+          "Intel Core i7 5960X architecture"
+        ]
+      },
+      {
+        "co_id": "CO5",
+        "statement": "Analyze different approaches to multithreading and explore multicore systems.",
+        "blooms_level": 4,
+        "topics": [
+          "Multicore programming challenges",
+          "Threads vs processes and multithreading approaches",
+          "Communication and synchronization of concurrent tasks",
+          "POSIX threads and inter-process communication"
+        ]
+      }
+    ]
+  },
+  "training_courses_2025_26": [
+    {
+      "_id": "cv_1303101_2025_v1",
+      "course_code": "1303101",
+      "course_title": "Data Structures",
+      "academic_year": "2025-26",
+      "status": "approved",
+      "outcomes": [
+        {
+          "co_id": "CO1",
+          "statement": "Analyze the performance of searching, sorting, and hashing techniques.",
+          "blooms_level": 4,
+          "topics": [
+            "Time and space complexity, Asymptotic analysis",
+            "Sequential, Sentinel, Binary and Fibonacci search",
+            "Bubble, Insertion, Selection, Quick and Merge sort, stability",
+            "Hash tables, hash functions and collision resolution strategies"
+          ]
+        },
+        {
+          "co_id": "CO2",
+          "statement": "Apply linear data structures - Array and Linked lists to store and process structured data.",
+          "blooms_level": 3,
+          "topics": [
+            "Static vs dynamic memory management, Arrays and Jagged arrays",
+            "Singly, Circular, Doubly and Doubly Circular Linked Lists",
+            "Polynomial representation using Linked List",
+            "Generalized Linked List (GLL)"
+          ]
+        },
+        {
+          "co_id": "CO3",
+          "statement": "Apply principles and primitive operations of Stack and Queue Data Structures to solve the problems like Expression Conversion, Expression Evaluation, and Job scheduling problems.",
+          "blooms_level": 3,
+          "topics": [
+            "Stack ADT, sequential and linked stacks, multiple stacks",
+            "Polish notation: Infix, Prefix, Postfix conversion and evaluation",
+            "Direct, indirect, head and tail recursion",
+            "Queue ADT, Circular Queue, Deque, Priority Queue, Job Scheduling"
+          ]
+        },
+        {
+          "co_id": "CO4",
+          "statement": "Demonstrate basic operations of binary trees and its variants along with their applications.",
+          "blooms_level": 3,
+          "topics": [
+            "Binary Tree, Full and Complete Binary Tree traversals",
+            "Binary Search Tree (BST) operations",
+            "Threaded Binary Tree and Heap Tree",
+            "AVL Tree rotations, B-Tree and B+ Tree"
+          ]
+        }
+      ]
+    },
+    {
+      "_id": "cv_1303102_2025_v1",
+      "course_code": "1303102",
+      "course_title": "Computer Organization and Architecture",
+      "academic_year": "2025-26",
+      "status": "approved",
+      "outcomes": [
+        {
+          "co_id": "CO1",
+          "statement": "Describe the basic components of computer architecture.",
+          "blooms_level": 2,
+          "topics": ["Functional units", "Processor and register organization", "Instruction cycle and pipeline", "RISC vs CISC"]
+        },
+        {
+          "co_id": "CO2",
+          "statement": "Analyze various addressing modes to perform arithmetic and logical operations using different data types.",
+          "blooms_level": 4,
+          "topics": ["Integer and floating-point arithmetic", "Instruction formats", "Addressing modes", "Data transfer, arithmetic, logical and branch instructions"]
+        },
+        {
+          "co_id": "CO3",
+          "statement": "Illustrate concept and design principles of memory systems- cache, virtual and main memory.",
+          "blooms_level": 3,
+          "topics": ["Memory hierarchy", "Cache design, coherence and MESI", "DRAM and ECC", "Virtual memory, paging, page faults and TLB"]
+        },
+        {
+          "co_id": "CO4",
+          "statement": "Explore multiple processor organizations (SISD, SIMD, MISD, MIMD) and memory architectures.",
+          "blooms_level": 4,
+          "topics": ["SISD, SIMD, MISD, MIMD", "UMA, NUMA, CC-NUMA", "Multicore CPU and GPU organization", "Intel Core i7 5960X"]
+        },
+        {
+          "co_id": "CO5",
+          "statement": "Analyze different approaches to multithreading and explore multicore systems.",
+          "blooms_level": 4,
+          "topics": ["Multicore programming challenges", "Threads vs processes", "Multithreading approaches", "Synchronization and POSIX IPC"]
+        }
+      ]
+    },
+    {
+      "_id": "cv_1303103_2025_v1",
+      "course_code": "1303103",
+      "course_title": "Discrete Mathematics",
+      "academic_year": "2025-26",
+      "status": "approved",
+      "outcomes": [
+        {
+          "co_id": "CO1",
+          "statement": "Apply formal proof techniques to explain the reasoning clearly.",
+          "blooms_level": 3,
+          "topics": [
+            "Set operations, cardinality, principle of inclusion and exclusion, power set",
+            "Proof by contradiction and mathematical induction",
+            "Propositional logic and equivalences",
+            "Sum and product rules, permutations and combinations"
+          ]
+        },
+        {
+          "co_id": "CO2",
+          "statement": "Solve the problems of relations and functions.",
+          "blooms_level": 3,
+          "topics": [
+            "Properties of relations, equivalence relations, partial orderings",
+            "Hasse diagrams, chains, antichains and lattices",
+            "Transitive closure and Warshall's algorithm",
+            "Surjective, injective, bijective, inverse and composite functions"
+          ]
+        },
+        {
+          "co_id": "CO3",
+          "statement": "Solve the problems-Traveling Salesperson, Minimum Spanning Tree, Shortest Path and Huffman coding using graph theory.",
+          "blooms_level": 3,
+          "topics": [
+            "Graph isomorphism, bipartite and planar graphs, handshaking lemma",
+            "Euler and Hamilton paths",
+            "Dijkstra's shortest path algorithm",
+            "Trees, expression trees, Huffman coding, Kruskal's and Prim's MST algorithms"
+          ]
+        },
+        {
+          "co_id": "CO4",
+          "statement": "Evaluate the algebraic structures using properties of binary operations.",
+          "blooms_level": 5,
+          "topics": [
+            "Algebraic systems, semigroups, monoids and groups",
+            "Homomorphism and normal subgroups",
+            "Rings, integral domains, fields and coding theory"
+          ]
+        }
+      ]
+    }
+  ],
+  "unseen_eval_courses_2026_27_sem4": [
+    {
+      "_id": "cv_2614PC11_2026_v1",
+      "course_code": "2614PC11",
+      "course_title": "Software Engineering",
+      "academic_year": "2026-27",
+      "status": "approved",
+      "outcomes": [
+        {
+          "co_id": "CO1",
+          "statement": "Analyse the requirements to model the software requirements through Use Case and Activity diagrams to accurately represent system behaviour and user interactions and produce a Software Requirements Specification (SRS) document that satisfies completeness, consistency, and traceability.",
+          "blooms_level": 4,
+          "topics": ["Software process models, Agile", "4+1 view architecture", "UML Use Case and Activity diagrams", "IEEE SRS document"]
+        },
+        {
+          "co_id": "CO2",
+          "statement": "Calculate project effort and cost using Function Point Analysis or COCOMO II models to estimate the actual resource requirements.",
+          "blooms_level": 3,
+          "topics": ["Project planning and feasibility", "LOC and Function Point (FP) estimation", "COCOMO-II model", "Project scheduling and RTM"]
+        },
+        {
+          "co_id": "CO3",
+          "statement": "Design modular and maintainable software systems using appropriate design processes, patterns, and core design concepts by ensuring that the changes in one module have a zero-to-minimal impact on external modules.",
+          "blooms_level": 6,
+          "topics": ["Creational, Structural and Behavioral design patterns", "Abstraction, modularity, cohesion and coupling", "Information hiding and refactoring"]
+        },
+        {
+          "co_id": "CO4",
+          "statement": "Identify the risk and evaluate the software using software testing by ensuring best pass rate against specified requirements.",
+          "blooms_level": 5,
+          "topics": ["Software risk identification, projection and RMMM plan", "Software Configuration Management (SCM)", "Verification, validation and Selenium testing strategies"]
+        }
+      ]
+    },
+    {
+      "_id": "cv_2614PC12_2026_v1",
+      "course_code": "2614PC12",
+      "course_title": "Database Management System",
+      "academic_year": "2026-27",
+      "status": "approved",
+      "outcomes": [
+        {
+          "co_id": "CO1",
+          "statement": "Design an Entity-Relationship (E-R) Model and transform it into a relational schema to ensure data integrity and minimize redundancy.",
+          "blooms_level": 6,
+          "topics": ["ER and Extended ER modeling", "ER-to-relational mapping", "Codd's rules and Functional Dependencies", "Normalization: 1NF, 2NF, 3NF and BCNF"]
+        },
+        {
+          "co_id": "CO2",
+          "statement": "Write SQL queries utilizing joins, subqueries, and aggregate functions to successfully retrieve and manipulate data with complete accuracy in the given result set and PL/SQL blocks including stored procedures, functions, and triggers to automate database tasks while maintaining data integrity.",
+          "blooms_level": 3,
+          "topics": ["DDL, DML, DCL, TCL", "SQL joins, nested subqueries, views and indexes", "PL/SQL stored procedures, functions, cursors and triggers"]
+        },
+        {
+          "co_id": "CO3",
+          "statement": "Illustrate NoSQL architectural concepts by designing a schema-less document and writing queries for CRUD operations in MongoDB.",
+          "blooms_level": 3,
+          "topics": ["Types of NoSQL databases, BASE properties and CAP theorem", "RDBMS vs NoSQL", "MongoDB CRUD, indexing, aggregation pipelines and MapReduce"]
+        },
+        {
+          "co_id": "CO4",
+          "statement": "Describe the transaction management by explaining how the ACID (Atomicity, Consistency, Isolation, Durability) properties are maintained to ensure data remains valid even in the event of system failures.",
+          "blooms_level": 2,
+          "topics": ["Transaction states and ACID properties", "Conflict and View serializability", "Lock-based and Timestamp-based concurrency control", "Database recovery techniques"]
+        }
+      ]
+    },
+    {
+      "_id": "cv_2614PC13_2026_v1",
+      "course_code": "2614PC13",
+      "course_title": "Operating Systems",
+      "academic_year": "2026-27",
+      "status": "approved",
+      "outcomes": [
+        {
+          "co_id": "CO1",
+          "statement": "Differentiate various process scheduling and memory allocation algorithms under varying scenarios based on predefined performance metrics (waiting time, turnaround time, throughput and response time).",
+          "blooms_level": 4,
+          "topics": ["Monolithic, Microkernel and Layered OS", "PCB, CPU scheduling: FCFS, SJF, Priority, Round-Robin", "Critical section and Deadlock", "First/Best/Worst Fit, Paging, FIFO, LRU, Optimal page replacement"]
+        },
+        {
+          "co_id": "CO2",
+          "statement": "Compare disk scheduling algorithms and file allocation methods, justifying the selection of a specific method based on its ability to minimize seek time and fragmentation.",
+          "blooms_level": 4,
+          "topics": ["File organization, directories and UNIX/Linux VFS", "I/O buffering", "Disk scheduling: FIFO, SSTF, SCAN, C-SCAN"]
+        },
+        {
+          "co_id": "CO3",
+          "statement": "Design applications using appropriate system calls, such as process and file, to solve real-world scenarios, and evaluate their correctness, efficiency, and resource utilisation.",
+          "blooms_level": 6,
+          "topics": ["User vs kernel mode, traps and context switching", "Process control system calls: fork, exec, wait, exit, signal", "File and directory system calls: open, read, write, close, mkdir"]
+        },
+        {
+          "co_id": "CO4",
+          "statement": "Write shell scripts to automate user account management and resource monitoring, ensuring scripts execute without syntax errors and adhere to access policies.",
+          "blooms_level": 3,
+          "topics": ["Bash shell scripting, variables, control structures and functions", "User management, pipes and I/O redirection", "Virtualization, containerization and Docker"]
+        }
+      ]
+    }
+  ]
+}

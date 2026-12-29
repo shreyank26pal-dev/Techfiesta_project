@@ -1,15 +1,17 @@
-"""Step 5: question options for one CO, and their justification cards."""
+"""Step 5: question options for one CO, justification cards, T1 textbook aligner & usage meter."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
-from app.schemas.papers import JustificationCard, OptionsRequest, QuestionOption
+from app.schemas.papers import AlignRequest, JustificationCard, OptionsRequest, QuestionOption
+from app.services.cache import ai_cache
 from app.services.courses import bank_for_co, get_approved_course, get_paper
-from app.services.generator import card_for, make_options
+from app.services.generator import align_textbook_question, card_for, make_options
 from app.services.llm import LLMError
 
 router = APIRouter(prefix="/factory", tags=["factory"])
+usage_router = APIRouter(tags=["usage"])
 
 
 @router.post("/options", response_model=list[QuestionOption])
@@ -22,7 +24,17 @@ async def options(body: OptionsRequest):
     paper_texts = [q["text"] for q in paper["questions"].values() if q.get("text")]
     bank = await bank_for_co(course["_id"], body.co_id)
     try:
-        return await make_options(course, co, body.marks, bank, paper_texts, body.rejected, body.teacher_prompt)
+        return await make_options(
+            course,
+            co,
+            body.marks,
+            bank,
+            paper_texts,
+            body.rejected,
+            body.teacher_prompt,
+            regenerate=body.regenerate,
+            paper_id=body.paper_id,
+        )
     except LLMError as exc:
         raise HTTPException(503, str(exc)) from exc
 
@@ -33,3 +45,24 @@ async def card(option_id: str):
         return await card_for(option_id)
     except LLMError as exc:
         raise HTTPException(503, f"The reason could not be written. Regenerate this option. ({exc})") from exc
+
+
+@router.post("/align")
+async def align(body: AlignRequest):
+    paper = await get_paper(body.paper_id)
+    course = await get_approved_course(paper["course_version_id"])
+    co = next((o for o in course["outcomes"] if o["co_id"] == body.co_id), None)
+    if co is None:
+        raise HTTPException(422, f"{body.co_id} is not a CO of this course.")
+    try:
+        return await align_textbook_question(
+            course, co, body.book_question, body.marks, paper_id=body.paper_id
+        )
+    except LLMError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@usage_router.get("/usage")
+async def usage():
+    """T1 Cost meter (plan sections 8, 10, 12)."""
+    return ai_cache.meter.summary()

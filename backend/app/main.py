@@ -46,6 +46,7 @@ async def readable_422(_: Request, exc: RequestValidationError):
 
 app.include_router(papers.router, prefix="/api/v1")
 app.include_router(factory.router, prefix="/api/v1")
+app.include_router(factory.usage_router, prefix="/api/v1")
 
 
 @app.get("/api/v1/health")

@@ -39,3 +39,18 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# python & backend
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.hypothesis/
+
+# private college past-paper data & local model weights (Section 14 privacy rule)
+training/data/
+*.gguf
+*.safetensors
+*.bin
+

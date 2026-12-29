@@ -43,6 +43,24 @@ class Settings:
     mongo_url: str = field(default_factory=lambda: os.getenv("MONGO_URL", ""))
     mongo_db: str = field(default_factory=lambda: os.getenv("MONGO_DB", "acadiq"))
 
+    # Step 2 local tagging models (plan section 6).
+    co_embedding_model: str = field(
+        default_factory=lambda: os.getenv("CO_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
+    )
+    blooms_hf_model: str = field(
+        default_factory=lambda: os.getenv("BLOOMS_HF_MODEL", "phoenix28/bloom-taxonomy-classifier")
+    )
+    # "hybrid" (benchmarked verbs-primary + phoenix28 fallback), "verbs", or "model"
+    blooms_mode: str = field(default_factory=lambda: os.getenv("BLOOMS_MODE", "hybrid"))
+    close_co_gap: float = field(default_factory=lambda: float(os.getenv("CLOSE_CO_GAP", "0.05")))
+    training_copy_cutoff: float = field(
+        default_factory=lambda: float(os.getenv("TRAINING_COPY_CUTOFF", "0.88"))
+    )
+    past_paper_repeat_cutoff: float = field(
+        default_factory=lambda: float(os.getenv("PAST_PAPER_REPEAT_CUTOFF", "0.85"))
+    )
+    training_questions_path: Path = BACKEND_DIR.parent / "training" / "data" / "pict_tagged_questions.json"
+
     # Local models through Ollama.
     ollama_url: str = field(default_factory=lambda: os.getenv("OLLAMA_URL", "http://localhost:11434"))
     question_model: str = field(default_factory=lambda: os.getenv("QUESTION_MODEL", "qwen3.5:4b"))

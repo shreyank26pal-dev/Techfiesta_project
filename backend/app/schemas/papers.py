@@ -160,6 +160,14 @@ class OptionsRequest(_Model):
     marks: int = Field(ge=1)
     rejected: list[str] = []
     teacher_prompt: str = ""
+    regenerate: bool = False
+
+
+class AlignRequest(_Model):
+    paper_id: str
+    co_id: str
+    marks: int = Field(ge=1)
+    book_question: str = Field(min_length=5)
 
 
 class QuestionOption(_Model):

@@ -1,8 +1,8 @@
-"""Step 5: question options for one CO (plan section 6).
+"""Step 5: question options for one CO (plan section 6) & T1 textbook question fixer.
 
 Local first:
 - new questions  -> our fine-tuned Qwen (QUESTION_MODEL), prompt 1
-- bank rewrites and justification cards -> normal Qwen (CARD_MODEL)
+- bank rewrites, custom teacher prompts, and justification cards -> normal Qwen (CARD_MODEL)
 Gemini (one call that does everything) only when Ollama is down, too slow,
 or Qwen's answer fails the checks twice in a row.
 
@@ -22,12 +22,15 @@ from pydantic import BaseModel, Field
 
 from app.core.settings import settings
 from app.db.mongo import get_store
-from app.ml.tagger import suggest_blooms
+from app.ml.repeats import best_similarity, find_past_paper_repeat, training_copy_guard
+from app.ml.tagger import suggest_blooms, suggest_cos
 from app.schemas.papers import JustificationCard
+from app.services.cache import ai_cache
 from app.services.llm import LLMError, gemini_available, gemini_json, ollama_chat
 
 BLOOM = {1: "Remember", 2: "Understand", 3: "Apply", 4: "Analyze", 5: "Evaluate", 6: "Create"}
 OPTIONS = "factory_options"
+CACHE_COLL = "ai_cache"
 
 
 # ---------------------------------------------------------------- prompts
@@ -43,7 +46,8 @@ def prompt_new(course: dict, co: dict, marks: int) -> str:
     )
 
 
-def prompt_modify(course: dict, co: dict, marks: int, question: str) -> str:
+def prompt_modify(course: dict, co: dict, marks: int, question: str, teacher_prompt: str = "") -> str:
+    extra = f"\nTeacher's request: {teacher_prompt}" if teacher_prompt else ""
     return (
         "You rewrite exam questions for engineering courses.\n\n"
         f"Course: {course['course_title']}\n"
@@ -51,7 +55,7 @@ def prompt_modify(course: dict, co: dict, marks: int, question: str) -> str:
         f"Bloom's level: {BLOOM[co['blooms_level']]}\n"
         f"Marks: {marks}\n"
         f"Syllabus topics: {', '.join(co['topics'])}\n"
-        f"Question: {question}\n\n"
+        f"Question: {question}{extra}\n\n"
         "Rewrite the question so it tests this CO at this Bloom's level and suits "
         "the marks, in the short style of a university exam paper. Reply with the "
         "rewritten question only."
@@ -59,15 +63,15 @@ def prompt_modify(course: dict, co: dict, marks: int, question: str) -> str:
 
 
 def prompt_card(co: dict, marks: int, question: str) -> str:
-    """Prompt 2."""
+    """Prompt 2 (tuned concise so CPU laptop cards finish in ~20s, well under 60s)."""
     return (
         "You review exam questions for engineering courses.\n\n"
         f"CO: {co['co_id']} - {co['statement']}\n"
         f"Bloom's level: {BLOOM[co['blooms_level']]}\n"
         f"Marks: {marks}\n"
         f"Question: {question}\n\n"
-        f"Give the reason it tests this CO, a marking scheme that adds up to {marks},\n"
-        "and a short model answer.\n"
+        f"Give a 1-sentence reason it tests this CO, a concise 2-3 point marking scheme that adds up to {marks},\n"
+        "and a short model answer (under 40 words).\n"
         "Reply only with JSON in the given format."
     )
 
@@ -125,18 +129,24 @@ def _norm(t: str) -> str:
 
 
 def too_similar(text: str, others: list[str], cutoff: float = 0.85) -> bool:
+    valid = [o for o in others if o]
+    if not valid:
+        return False
     a = _norm(text)
-    return any(difflib.SequenceMatcher(None, a, _norm(o)).ratio() >= cutoff for o in others if o)
+    if any(difflib.SequenceMatcher(None, a, _norm(o)).ratio() >= cutoff for o in valid):
+        return True
+    score, _ = best_similarity(text, valid)
+    return score >= max(cutoff, 0.88)
 
 
 def clean_question(raw: str) -> str:
-    text = raw.strip().strip('"').strip()
+    text = raw.strip().strip('"').strip("*").strip()
     text = re.sub(r"^(question|q)\s*[:.]\s*", "", text, flags=re.IGNORECASE)
     text = re.sub(r"\s*[\[(]\s*\d{1,2}\s*(marks?|m)?\s*[\])]\s*$", "", text, flags=re.IGNORECASE)
     return re.sub(r"\s+", " ", text).strip()
 
 
-def check_question(text: str, avoid: list[str]) -> Optional[str]:
+def check_question(text: str, avoid: list[str], check_training: bool = True) -> Optional[str]:
     """The step 5 'must have' checks. Returns the problem, or None if fine."""
     if len(text) < 15:
         return "too short"
@@ -146,12 +156,25 @@ def check_question(text: str, avoid: list[str]) -> Optional[str]:
         return "prompt leaked into the answer"
     if too_similar(text, avoid):
         return "repeats an existing or rejected question"
+    if check_training and training_copy_guard.is_near_copy(text):
+        return "near copy of a training question"
     return None
 
 
-def level_warnings(text: str, co_level: int) -> list[str]:
+def option_warnings(
+    text: str,
+    co_level: int,
+    past_papers: list[dict[str, Any]] | None = None,
+) -> list[str]:
+    warnings: list[str] = []
     guess = suggest_blooms(text)
-    return ["Check the level"] if abs(guess - co_level) >= 2 else []
+    if abs(guess - co_level) >= 2:
+        warnings.append("Check the level")
+    if past_papers:
+        rep = find_past_paper_repeat(text, past_papers)
+        if rep:
+            warnings.append(rep)
+    return warnings
 
 
 def fix_scheme(card: dict[str, Any], marks: int) -> dict[str, Any]:
@@ -172,26 +195,41 @@ def fix_scheme(card: dict[str, Any], marks: int) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- local (Ollama)
-async def _new_question(course, co, marks, avoid) -> str:
-    """Fine-tuned Qwen; one retry when the checks fail."""
+async def _new_question(course, co, marks, avoid, teacher_prompt: str = "", temp: float = 0.65) -> str:
+    """Fine-tuned Qwen (or CARD_MODEL when teacher_prompt is supplied); one retry when checks fail."""
+    finetuned = settings.question_model != settings.card_model
+    target_model = settings.card_model if teacher_prompt else settings.question_model
+    p1 = prompt_new(course, co, marks)
+    if teacher_prompt:
+        p1 += f"\nTeacher's request: {teacher_prompt}\nKeep it concise (single exam question, no preamble)."
+    elif not finetuned:
+        p1 += "\nKeep it concise (2-4 lines, single exam question, no preamble)."
+
     msgs = []
-    if settings.question_system_prompt:
+    if settings.question_system_prompt and not teacher_prompt:
         msgs.append({"role": "system", "content": settings.question_system_prompt})
-    msgs.append({"role": "user", "content": prompt_new(course, co, marks)})
+    msgs.append({"role": "user", "content": p1})
     problem = "no answer"
-    for _ in range(2):
-        text = clean_question(await ollama_chat(settings.question_model, msgs, max_tokens=250))
+    for attempt in range(2):
+        text = clean_question(
+            await ollama_chat(
+                target_model,
+                msgs,
+                temperature=min(0.9, temp + 0.1 * attempt),
+                max_tokens=160,
+            )
+        )
         problem = check_question(text, avoid)
         if problem is None:
             return text
     raise LLMError(f"Question model failed the checks twice ({problem}).")
 
 
-async def _modify(course, co, marks, question, avoid) -> str:
-    msgs = [{"role": "user", "content": prompt_modify(course, co, marks, question)}]
+async def _modify(course, co, marks, question, avoid, teacher_prompt: str = "") -> str:
+    msgs = [{"role": "user", "content": prompt_modify(course, co, marks, question, teacher_prompt)}]
     for _ in range(2):
-        text = clean_question(await ollama_chat(settings.card_model, msgs, max_tokens=250))
-        if check_question(text, [a for a in avoid if a != question]) is None:
+        text = clean_question(await ollama_chat(settings.card_model, msgs, max_tokens=180))
+        if check_question(text, [a for a in avoid if a != question], check_training=False) is None:
             return text
     raise LLMError("Rewrite failed the checks twice.")
 
@@ -200,8 +238,13 @@ async def local_card(co, marks, question) -> dict[str, Any]:
     msgs = [{"role": "user", "content": prompt_card(co, marks, question)}]
     last = None
     for _ in range(2):
-        raw = await ollama_chat(settings.card_model, msgs, json_schema=CardOut.model_json_schema(),
-                                temperature=0.3, max_tokens=700)
+        raw = await ollama_chat(
+            settings.card_model,
+            msgs,
+            json_schema=CardOut.model_json_schema(),
+            temperature=0.3,
+            max_tokens=280,
+        )
         try:
             return fix_scheme(CardOut.model_validate_json(raw).model_dump(), marks)
         except ValueError as exc:  # broken JSON: retry once (plan step 5)
@@ -209,7 +252,16 @@ async def local_card(co, marks, question) -> dict[str, Any]:
     raise LLMError(f"Card JSON broken twice: {last}")
 
 
-def _option(source, text, marks, co, written_by, bank_id=None, card=None) -> dict[str, Any]:
+def _option(
+    source,
+    text,
+    marks,
+    co,
+    written_by,
+    bank_id=None,
+    card=None,
+    past_papers: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     return {
         "option_id": f"opt_{uuid.uuid4().hex[:10]}",
         "source": source,
@@ -220,31 +272,63 @@ def _option(source, text, marks, co, written_by, bank_id=None, card=None) -> dic
         "blooms_level": co["blooms_level"],
         "written_by": written_by,
         "card": card,
-        "warnings": level_warnings(text, co["blooms_level"]),
+        "warnings": option_warnings(text, co["blooms_level"], past_papers=past_papers),
     }
 
 
-async def _local_options(course, co, marks, bank, avoid, n_new) -> list[dict[str, Any]]:
-    finetuned = settings.question_model != settings.card_model
+async def _local_options(
+    course,
+    co,
+    marks,
+    bank,
+    avoid,
+    n_new,
+    teacher_prompt: str = "",
+    past_papers: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    finetuned = (settings.question_model != settings.card_model) and not teacher_prompt
     new_by = "qwen-finetuned" if finetuned else "qwen"
     options = []
-    # Ollama on a laptop runs one request at a time, so go in order.
-    for _ in range(n_new):
-        text = await _new_question(course, co, marks, avoid)
+    temps = [0.45, 0.65, 0.80]
+    # Ollama on a laptop runs one request at a time, so go in order (all new questions first).
+    for idx in range(n_new):
+        text = await _new_question(
+            course,
+            co,
+            marks,
+            avoid,
+            teacher_prompt=teacher_prompt,
+            temp=temps[idx % len(temps)],
+        )
         avoid.append(text)
-        options.append(_option("new", text, marks, co, new_by))
+        options.append(_option("new", text, marks, co, new_by, past_papers=past_papers))
     if bank:
-        options.append(_option("bank", bank[0]["text"], marks, co, "qwen", bank[0]["_id"]))
+        options.append(
+            _option("bank", bank[0]["text"], marks, co, "qwen", bank[0]["_id"], past_papers=past_papers)
+        )
         src = bank[1] if len(bank) > 1 else bank[0]
-        text = await _modify(course, co, marks, src["text"], avoid)
-        options.append(_option("modified", text, marks, co, "qwen", src["_id"]))
+        text = await _modify(course, co, marks, src["text"], avoid, teacher_prompt=teacher_prompt)
+        options.append(_option("modified", text, marks, co, "qwen", src["_id"], past_papers=past_papers))
     return options
 
 
 # ---------------------------------------------------------------- fallback (Gemini)
-async def _gemini_options(course, co, marks, bank, rejected, teacher_prompt, n_new):
+async def _gemini_options(
+    course,
+    co,
+    marks,
+    bank,
+    rejected,
+    teacher_prompt,
+    n_new,
+    past_papers: list[dict[str, Any]] | None = None,
+    paper_id: str | None = None,
+):
     out: GeminiOptions = await gemini_json(
-        prompt_gemini(course, co, marks, bank[:2], rejected, teacher_prompt, n_new), GeminiOptions)
+        prompt_gemini(course, co, marks, bank[:2], rejected, teacher_prompt, n_new),
+        GeminiOptions,
+        paper_id=paper_id,
+    )
     bank_ids = {b["_id"] for b in bank}
     options = []
     for o in out.options:
@@ -252,34 +336,109 @@ async def _gemini_options(course, co, marks, bank, rejected, teacher_prompt, n_n
         bank_id = o.bank_question_id if o.bank_question_id in bank_ids else None
         if source != "new" and bank_id is None:
             source = "new"
-        card = fix_scheme({"reason": o.reason, "marking_scheme": [p.model_dump() for p in o.marking_scheme],
-                           "model_answer": o.model_answer}, marks)
-        options.append(_option(source, clean_question(o.text), marks, co, "gemini", bank_id, card))
+        card = fix_scheme(
+            {
+                "reason": o.reason,
+                "marking_scheme": [p.model_dump() for p in o.marking_scheme],
+                "model_answer": o.model_answer,
+            },
+            marks,
+        )
+        options.append(
+            _option(
+                source,
+                clean_question(o.text),
+                marks,
+                co,
+                "gemini",
+                bank_id,
+                card,
+                past_papers=past_papers,
+            )
+        )
     return options
 
 
 # ---------------------------------------------------------------- entry points
-async def make_options(course, co, marks, bank, paper_texts, rejected, teacher_prompt="") -> list[dict]:
+async def make_options(
+    course,
+    co,
+    marks,
+    bank,
+    paper_texts,
+    rejected,
+    teacher_prompt="",
+    *,
+    regenerate: bool = False,
+    paper_id: str | None = None,
+) -> list[dict]:
+    store = get_store()
+    past_papers = [b for b in bank if b.get("kind") == "past_paper"]
+    normal_bank = [b for b in bank if b.get("kind") != "past_paper"]
+    # Sort matching bank items by closest Bloom's level first (plan step 5.1)
+    normal_bank.sort(
+        key=lambda b: abs(int(b.get("blooms_level") or co["blooms_level"]) - co["blooms_level"])
+    )
+
     avoid = list(rejected) + list(paper_texts)
-    usable_bank = [b for b in bank if not too_similar(b["text"], avoid)]
+    usable_bank = [b for b in normal_bank if not too_similar(b["text"], avoid)]
     n_new = settings.new_questions_per_request
+
+    cache_key = ai_cache.make_key(
+        {
+            "course_id": course.get("_id"),
+            "co_id": co["co_id"],
+            "marks": marks,
+            "prompt": teacher_prompt,
+            "paper_texts": sorted(paper_texts),
+            "bank_ids": [b.get("_id") for b in usable_bank[:5]],
+            "model": settings.question_model,
+        }
+    )
+    if not regenerate and not rejected:
+        saved_cache = await store.get(CACHE_COLL, cache_key)
+        if saved_cache and saved_cache.get("options"):
+            ai_cache.meter.cache_hits += 1
+            for o in saved_cache["options"]:
+                await store.put(OPTIONS, {"_id": o["option_id"], "co": co, **o})
+            return saved_cache["options"]
+
     try:
-        if teacher_prompt:
-            raise LLMError("Teacher prompts go to the general model.")  # T1: not trained on requests
         options = await asyncio.wait_for(
-            _local_options(course, co, marks, usable_bank, avoid, n_new),
+            _local_options(
+                course,
+                co,
+                marks,
+                usable_bank[:5],
+                avoid,
+                n_new,
+                teacher_prompt=teacher_prompt,
+                past_papers=past_papers,
+            ),
             timeout=settings.llm_timeout_s * (n_new + 2),
         )
     except (LLMError, asyncio.TimeoutError) as local_exc:
+        ai_cache.meter.fallback_triggers += 1
         if not gemini_available():
             raise LLMError(
                 f"The local model did not answer: {str(local_exc).rstrip('.')}. Start Ollama, or turn on the Gemini fallback."
             ) from local_exc
-        options = await _gemini_options(course, co, marks, usable_bank, rejected, teacher_prompt, n_new)
+        options = await _gemini_options(
+            course,
+            co,
+            marks,
+            usable_bank[:5],
+            rejected,
+            teacher_prompt,
+            n_new,
+            past_papers=past_papers,
+            paper_id=paper_id,
+        )
 
-    store = get_store()
     for o in options:
         await store.put(OPTIONS, {"_id": o["option_id"], "co": co, **o})
+    if options and not regenerate and not rejected:
+        await store.put(CACHE_COLL, {"_id": cache_key, "options": options})
     return options
 
 
@@ -293,6 +452,7 @@ async def card_for(option_id: str) -> dict[str, Any]:
     try:
         card = await local_card(saved["co"], saved["marks"], saved["text"])
     except LLMError:
+        ai_cache.meter.fallback_triggers += 1
         if not gemini_available():
             raise
         out: CardOut = await gemini_json(prompt_card(saved["co"], saved["marks"], saved["text"]), CardOut)
@@ -301,3 +461,57 @@ async def card_for(option_id: str) -> dict[str, Any]:
     saved["card"] = card
     await store.put(OPTIONS, saved)
     return card
+
+
+async def align_textbook_question(
+    course: dict[str, Any],
+    co: dict[str, Any],
+    book_question: str,
+    marks: int,
+    paper_id: str | None = None,
+) -> dict[str, Any]:
+    """T1 (6.3) Textbook question fixer: diagnoses topic/Bloom's mismatch and rewrites."""
+    outcomes = course["outcomes"]
+    guessed_cos = suggest_cos(book_question, outcomes)
+    guessed_blooms = suggest_blooms(book_question)
+
+    issues: list[str] = []
+    if guessed_cos and guessed_cos[0] != co["co_id"]:
+        issues.append(f"Topic matches {guessed_cos[0]} closer than target {co['co_id']}.")
+    if guessed_blooms != co["blooms_level"]:
+        issues.append(
+            f"Bloom's level is L{guessed_blooms} ({BLOOM[guessed_blooms]}), "
+            f"target is L{co['blooms_level']} ({BLOOM[co['blooms_level']]})."
+        )
+    if not issues:
+        issues.append("Topic and Bloom's level align; refined to match marks and exam style.")
+
+    synthetic_bank = [
+        {
+            "_id": "book_input",
+            "text": book_question,
+            "co_id": co["co_id"],
+            "blooms_level": guessed_blooms,
+            "marks": marks,
+        }
+    ]
+    options = await make_options(
+        course,
+        co,
+        marks,
+        synthetic_bank,
+        paper_texts=[],
+        rejected=[],
+        regenerate=True,
+        paper_id=paper_id,
+    )
+    rewrites = [o for o in options if o["source"] in {"modified", "new"}]
+    return {
+        "original_question": book_question,
+        "detected_cos": guessed_cos,
+        "detected_blooms": guessed_blooms,
+        "target_co_id": co["co_id"],
+        "target_blooms": co["blooms_level"],
+        "issues": issues,
+        "options": rewrites,
+    }
