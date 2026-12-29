@@ -1,0 +1,82 @@
+"""Step 8: the editable Word paper, with CO and Bloom's level beside each
+question, and a short coverage table at the end for NBA records."""
+
+from __future__ import annotations
+
+import io
+from typing import Any
+
+from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Pt
+
+BLOOM = {1: "L1", 2: "L2", 3: "L3", 4: "L4", 5: "L5", 6: "L6"}
+
+
+def _widths(table, inches):
+    from docx.shared import Inches
+
+    for row in table.rows:
+        for cell, w in zip(row.cells, inches):
+            cell.width = Inches(w)
+
+
+def build_docx(course: dict[str, Any], paper: dict[str, Any], coverage: dict[str, Any]) -> bytes:
+    doc = Document()
+    style = doc.styles["Normal"]
+    style.font.name = "Calibri"
+    style.font.size = Pt(11)
+
+    title = doc.add_paragraph()
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run = title.add_run(f"{course['course_code']}: {course['course_title']}")
+    run.bold = True
+    run.font.size = Pt(14)
+    meta = doc.add_paragraph(f"Maximum marks: {paper['total_marks']}")
+    meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if paper.get("status") != "final":
+        doc.add_paragraph("Draft: not yet approved.").runs[0].italic = True
+
+    for section in paper["sections"]:
+        n = len(section["children"])
+        rule = "Attempt all questions." if section["attempt"] >= n else f"Attempt any {section['attempt']} of {n}."
+        doc.add_heading(f"Section {section['name']}", level=2)
+        doc.add_paragraph(rule)
+        table = doc.add_table(rows=1, cols=5)
+        table.style = "Table Grid"
+        for cell, head in zip(table.rows[0].cells, ["Q.No", "Question", "Marks", "CO", "BL"]):
+            cell.text = head
+            cell.paragraphs[0].runs[0].bold = True
+        for qid in section["children"]:
+            q = paper["questions"].get(qid, {})
+            row = table.add_row().cells
+            row[0].text = qid
+            row[1].text = q.get("text") or "(empty)"
+            row[2].text = str(q.get("marks", ""))
+            row[3].text = q.get("co_id") or ""
+            row[4].text = BLOOM.get(q.get("blooms_level") or 0, "")
+        _widths(table, [0.6, 4.4, 0.6, 0.6, 0.5])
+
+    doc.add_heading("CO coverage", level=2)
+    cov = doc.add_table(rows=1, cols=5)
+    cov.style = "Table Grid"
+    for cell, head in zip(cov.rows[0].cells, ["CO", "Marks", "Share", "Lowest a student gets", "Flags"]):
+        cell.text = head
+        cell.paragraphs[0].runs[0].bold = True
+    accepted = {(f["co_id"], f["flag"]): f["reason"] for f in paper.get("accepted_flags", [])}
+    for row in coverage["cos"]:
+        flags = []
+        for f in row["flags"]:
+            label = f["flag"].replace("_", " ")
+            reason = accepted.get((row["co_id"], f["flag"]))
+            flags.append(f"{label} (accepted: {reason})" if reason else label)
+        cells = cov.add_row().cells
+        cells[0].text = row["co_id"]
+        cells[1].text = str(row["marks"])
+        cells[2].text = f"{row['share']:.0%}"
+        cells[3].text = str(row["lowest_marks"])
+        cells[4].text = ", ".join(flags) or "none"
+
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()

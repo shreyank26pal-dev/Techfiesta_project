@@ -1,0 +1,92 @@
+[
+  {
+    "_id": "bank_CO1_1",
+    "course_version_id": "cv_cs301_2026_v1",
+    "kind": "bank",
+    "text": "Describe the role of system calls with two examples.",
+    "co_id": "CO1",
+    "blooms_level": 2,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_CO1_2",
+    "course_version_id": "cv_cs301_2026_v1",
+    "kind": "bank",
+    "text": "Explain context switching and the information saved in a process control block.",
+    "co_id": "CO1",
+    "blooms_level": 2,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_CO2_1",
+    "course_version_id": "cv_cs301_2026_v1",
+    "kind": "bank",
+    "text": "Compute turnaround times for Round Robin with quantum 2 on the given workload.",
+    "co_id": "CO2",
+    "blooms_level": 3,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_CO2_2",
+    "course_version_id": "cv_cs301_2026_v1",
+    "kind": "bank",
+    "text": "Compare preemptive and non-preemptive priority scheduling with an example.",
+    "co_id": "CO2",
+    "blooms_level": 4,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_CO3_1",
+    "course_version_id": "cv_cs301_2026_v1",
+    "kind": "bank",
+    "text": "Solve the producer-consumer problem using counting semaphores.",
+    "co_id": "CO3",
+    "blooms_level": 3,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_CO3_2",
+    "course_version_id": "cv_cs301_2026_v1",
+    "kind": "bank",
+    "text": "Given a resource allocation graph, determine whether the system is deadlocked.",
+    "co_id": "CO3",
+    "blooms_level": 4,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_CO4_1",
+    "course_version_id": "cv_cs301_2026_v1",
+    "kind": "bank",
+    "text": "For the given reference string, count page faults under LRU and FIFO with 3 frames.",
+    "co_id": "CO4",
+    "blooms_level": 3,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_CO4_2",
+    "course_version_id": "cv_cs301_2026_v1",
+    "kind": "bank",
+    "text": "Evaluate when segmentation is preferable to paging, with two scenarios.",
+    "co_id": "CO4",
+    "blooms_level": 5,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_CO5_1",
+    "course_version_id": "cv_cs301_2026_v1",
+    "kind": "bank",
+    "text": "Compare contiguous, linked and indexed file allocation.",
+    "co_id": "CO5",
+    "blooms_level": 4,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_CO5_2",
+    "course_version_id": "cv_cs301_2026_v1",
+    "kind": "bank",
+    "text": "For the given request queue, compute total head movement under SSTF and SCAN.",
+    "co_id": "CO5",
+    "blooms_level": 3,
+    "tags_confirmed": true
+  }
+]

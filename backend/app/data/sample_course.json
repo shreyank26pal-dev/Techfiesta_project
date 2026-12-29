@@ -1,0 +1,61 @@
+{
+  "_id": "cv_cs301_2026_v1",
+  "course_code": "CS301",
+  "course_title": "Operating systems",
+  "status": "approved",
+  "outcomes": [
+    {
+      "co_id": "CO1",
+      "statement": "Explain operating system structures and process management.",
+      "blooms_level": 2,
+      "topics": [
+        "OS structure",
+        "Processes",
+        "Threads"
+      ]
+    },
+    {
+      "co_id": "CO2",
+      "statement": "Apply process scheduling algorithms to given workloads.",
+      "blooms_level": 3,
+      "topics": [
+        "FCFS",
+        "SJF",
+        "Round Robin",
+        "Priority scheduling"
+      ]
+    },
+    {
+      "co_id": "CO3",
+      "statement": "Analyze synchronization problems and apply classical solutions.",
+      "blooms_level": 4,
+      "topics": [
+        "Critical sections",
+        "Semaphores",
+        "Monitors",
+        "Deadlock"
+      ]
+    },
+    {
+      "co_id": "CO4",
+      "statement": "Apply page replacement policies to given reference strings.",
+      "blooms_level": 3,
+      "topics": [
+        "Paging",
+        "Segmentation",
+        "Virtual memory",
+        "Page replacement"
+      ]
+    },
+    {
+      "co_id": "CO5",
+      "statement": "Explain file systems and disk scheduling methods.",
+      "blooms_level": 2,
+      "topics": [
+        "File allocation",
+        "Directories",
+        "Disk scheduling"
+      ]
+    }
+  ]
+}
