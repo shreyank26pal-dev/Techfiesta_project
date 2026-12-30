@@ -2,31 +2,42 @@
   border: 1px solid var(--color-outline-variant);
   border-radius: var(--radius-xl);
   background: var(--color-surface-lowest);
-  padding: 18px 20px;
+  padding: 18px 22px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  box-shadow: var(--shadow-sm);
 }
 
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--color-outline-variant);
 }
 
-.sourceLabel {
-  font-size: 12px;
+.levelLabel {
+  font-size: 13px;
   font-weight: 500;
   color: var(--color-on-surface-variant);
 }
 
-.block {
+.outcomeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.outcomeCard {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-low);
   color: var(--color-on-surface);
 }
 
@@ -36,37 +47,6 @@
   color: var(--color-on-surface-variant);
 }
 
-.gapMinor,
-.gapMajor {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  border: 1px solid var(--color-outline-variant);
-}
-
-.gapMinor {
-  background: var(--color-val-1);
-  color: var(--color-val-1-text);
-}
-
-.gapMajor {
-  background: var(--color-error-container);
-  border-color: var(--color-error);
-  color: var(--color-on-error-container);
-}
-
-.gapHint {
-  font-size: 12px;
-}
-
-.controls {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .fieldLabel {
   display: flex;
   flex-direction: column;
@@ -74,7 +54,6 @@
   color: var(--color-on-surface);
 }
 
-.select,
 .textarea {
   width: 100%;
   border: 1px solid var(--color-outline-variant);
@@ -83,29 +62,18 @@
   color: var(--color-on-surface);
   font-family: var(--font-body);
   font-size: 13px;
-  padding: 8px 10px;
-}
-
-.textarea {
+  padding: 8px 12px;
   resize: vertical;
   line-height: 1.45;
 }
 
-.select:focus-visible,
 .textarea:focus-visible {
   outline: 2px solid var(--color-tertiary);
   outline-offset: 2px;
 }
 
-.errorText {
-  font-size: 12px;
-  color: var(--color-error);
-  margin-top: 4px;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+@media (max-width: 720px) {
+  .outcomeGrid {
+    grid-template-columns: 1fr;
+  }
 }

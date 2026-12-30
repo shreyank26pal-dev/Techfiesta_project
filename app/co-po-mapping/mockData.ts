@@ -207,6 +207,12 @@ const CS301_COS: CourseOutcomeItem[] = [
       "Apply standard data-structure libraries and debugging tools in team-based programming labs.",
     bloom_level: "Apply",
   },
+  {
+    co_id: "CO6",
+    co_text:
+      "Select and justify algorithmic paradigms such as greedy, divide-and-conquer, and dynamic programming for optimization problems.",
+    bloom_level: "Evaluate",
+  },
 ];
 
 const CS301_PRESETS: Record<

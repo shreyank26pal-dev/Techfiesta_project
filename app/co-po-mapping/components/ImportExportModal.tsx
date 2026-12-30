@@ -242,13 +242,8 @@ export default function ImportExportModal({
         </div>
 
         <div className={styles.section}>
-          <h3 className="type-title-md">Export current version</h3>
-          <p className="type-body-md">
-            Downloads an Excel workbook containing the CO sheet, PO/PSO sheet,
-            and current mapping matrix for {course.course_code} ({course.version}
-            ).
-          </p>
-          <div>
+          <div className={styles.sectionRow}>
+            <h3 className="type-title-md">Export current matrix</h3>
             <Button variant="secondary" onClick={handleDownloadExport}>
               Export to Excel
             </Button>
@@ -258,17 +253,16 @@ export default function ImportExportModal({
         {!readOnly && (
           <div className={styles.section}>
             <h3 className="type-title-md">Import from template</h3>
-            <p className="type-body-md">
-              Upload an Excel (.xls) workbook with CO and PO_PSO sheets, or a
-              CSV list of COs. Preview rows and fix any errors before importing.
-            </p>
             <div className={styles.uploadRow}>
-              <input
-                type="file"
-                accept=".xls,.xml,.csv"
-                onChange={handleFileChange}
-                className={styles.fileInput}
-              />
+              <label className={styles.fileButton}>
+                <span>Choose .xls or .csv file</span>
+                <input
+                  type="file"
+                  accept=".xls,.xml,.csv"
+                  onChange={handleFileChange}
+                  className={styles.fileInputHidden}
+                />
+              </label>
               <Button variant="tertiary" onClick={handleLoadSampleTemplate}>
                 Load sample template
               </Button>

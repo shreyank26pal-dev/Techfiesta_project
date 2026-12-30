@@ -76,6 +76,14 @@ export default function MappingGrid({
   const cellRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [draftValue, setDraftValue] = useState<CellValue>(null);
+  const [hoveredCell, setHoveredCell] = useState<{
+    coId: string;
+    poId: string;
+    top: number;
+    bottom: number;
+    left: number;
+    width: number;
+  } | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(520);
 
@@ -273,39 +281,13 @@ export default function MappingGrid({
 
   return (
     <div className={styles.matrixShell}>
-      <div className={styles.legendBar}>
+      <div className={`${styles.legendBar} aurora-top`}>
         <div className={styles.legendGroup}>
-          <span className="type-label-sm">Values:</span>
-          <span className={`${styles.legendSwatch} ${styles.val3}`}>
-            3 Full
-          </span>
-          <span className={`${styles.legendSwatch} ${styles.val2}`}>
-            2 Partial
-          </span>
-          <span className={`${styles.legendSwatch} ${styles.val1}`}>
-            1 Weak
-          </span>
-          <span className={`${styles.legendSwatch} ${styles.valNa}`}>
-            N/A Excluded
-          </span>
-        </div>
-        <div className={styles.legendGroup}>
-          <span className={styles.legendItem}>
-            <span className={`${styles.sourceDot} ${styles.dotAi}`} />
-            Suggested
-          </span>
-          <span className={styles.legendItem}>
-            <span className={`${styles.sourceDot} ${styles.dotManual}`} />
-            Manual
-          </span>
-          <span className={styles.legendItem}>
-            <span className={`${styles.sourceDot} ${styles.dotEdited}`} />
-            Edited
-          </span>
-          <span className={styles.legendHint}>
-            Arrows move · Enter edits · Tab accepts suggestion · 1/2/3/N
-            quick-set
-          </span>
+          <span className={styles.legendTitle}>Scale</span>
+          <span className={styles.legendChip}>3 = Full</span>
+          <span className={styles.legendChip}>2 = Partial</span>
+          <span className={styles.legendChip}>1 = Weak</span>
+          <span className={styles.legendChip}>N/A = Excluded</span>
         </div>
       </div>
 
@@ -323,17 +305,27 @@ export default function MappingGrid({
               <th scope="col" className={styles.cornerHeader}>
                 Course outcome
               </th>
-              {pos.map((po) => (
-                <th
-                  key={po.po_id}
-                  scope="col"
-                  title={`${po.po_id} — ${po.short_name}: ${po.definition}`}
-                  className={styles.colHeader}
-                >
-                  <span className={styles.colId}>{po.po_id}</span>
-                  <span className={styles.colName}>{po.short_name}</span>
-                </th>
-              ))}
+              {pos.map((po) => {
+                const isColActive =
+                  focusedCoord?.poId === po.po_id ||
+                  hoveredCell?.poId === po.po_id;
+                return (
+                  <th
+                    key={po.po_id}
+                    scope="col"
+                    title={`${po.po_id} — ${po.short_name}: ${po.definition}`}
+                    className={[
+                      styles.colHeader,
+                      isColActive ? styles.headerActive : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                  >
+                    <span className={styles.colId}>{po.po_id}</span>
+                    <span className={styles.colName}>{po.short_name}</span>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -347,12 +339,20 @@ export default function MappingGrid({
             )}
             {visibleCos.map((co, vIdx) => {
               const rowIdx = startRow + vIdx;
+              const isRowActive =
+                focusedCoord?.coId === co.co_id ||
+                hoveredCell?.coId === co.co_id;
               return (
                 <tr key={`${co.co_id}-${rowIdx}`} className={styles.row}>
                   <th
                     scope="row"
                     title={`${co.co_id} (${co.bloom_level}): ${co.co_text}`}
-                    className={styles.rowHeader}
+                    className={[
+                      styles.rowHeader,
+                      isRowActive ? styles.headerActive : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
                   >
                     <span className={styles.rowId}>{co.co_id}</span>
                     <span className={styles.rowBloom}>{co.bloom_level}</span>
@@ -369,13 +369,6 @@ export default function MappingGrid({
                     const val = cell?.value ?? null;
                     const src: CellSource = cell?.source ?? "ai";
 
-                    const bgClass =
-                      src === "ai" && val !== null
-                        ? styles.valAi
-                        : val !== null
-                          ? VALUE_CLASS[val]
-                          : styles.valEmpty;
-
                     return (
                       <td key={key} className={styles.td}>
                         <div
@@ -391,11 +384,18 @@ export default function MappingGrid({
                           }
                           aria-selected={isFocused}
                           aria-label={`${co.co_id} ${po.po_id} value ${displayValue(val)}, source ${SOURCE_LABEL[src]}${isFlagged ? `, flagged: ${flags[0]}` : ""}`}
-                          title={
-                            isFlagged
-                              ? `Flag: ${flags.join(" | ")}`
-                              : `${co.co_id} × ${po.po_id}: ${displayValue(val)} (${SOURCE_LABEL[src]})`
-                          }
+                          onMouseEnter={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setHoveredCell({
+                              coId: co.co_id,
+                              poId: po.po_id,
+                              top: rect.top,
+                              bottom: rect.bottom,
+                              left: rect.left,
+                              width: rect.width,
+                            });
+                          }}
+                          onMouseLeave={() => setHoveredCell(null)}
                           onClick={() => {
                             onFocusCell(co.co_id, po.po_id);
                             if (!readOnly && isFocused && !isEditing) {
@@ -415,9 +415,10 @@ export default function MappingGrid({
                           }
                           className={[
                             styles.cell,
-                            bgClass,
+                            val === null || val === "NA"
+                              ? styles.cellMuted
+                              : styles.cellValue,
                             isFocused ? styles.cellFocused : "",
-                            isFlagged ? styles.cellFlagged : "",
                           ]
                             .filter(Boolean)
                             .join(" ")}
@@ -464,21 +465,9 @@ export default function MappingGrid({
                               <option value="NA">N/A</option>
                             </select>
                           ) : (
-                            <>
-                              <span className={styles.cellText}>
-                                {displayValue(val)}
-                              </span>
-                              <span
-                                className={`${styles.cellDot} ${SOURCE_DOT_CLASS[src]}`}
-                                aria-hidden="true"
-                              />
-                              {isFlagged && (
-                                <span
-                                  className={styles.flagDot}
-                                  aria-hidden="true"
-                                />
-                              )}
-                            </>
+                            <span className={styles.cellText}>
+                              {displayValue(val)}
+                            </span>
                           )}
                         </div>
                       </td>
@@ -498,6 +487,41 @@ export default function MappingGrid({
           </tbody>
         </table>
       </div>
+
+      {hoveredCell &&
+        !editingKey &&
+        (() => {
+          const hoveredData =
+            course.cells[cellKey(hoveredCell.coId, hoveredCell.poId)];
+          if (!hoveredData) return null;
+          const showBelow = hoveredCell.top < 140;
+          const clampedLeft = Math.max(
+            12,
+            Math.min(
+              typeof window !== "undefined" ? window.innerWidth - 260 : 800,
+              hoveredCell.left + hoveredCell.width / 2 - 120
+            )
+          );
+          return (
+            <div
+              role="tooltip"
+              className={styles.hoverPopover}
+              style={{
+                left: `${clampedLeft}px`,
+                ...(showBelow
+                  ? { top: `${hoveredCell.bottom + 8}px` }
+                  : {
+                      bottom: `${(typeof window !== "undefined" ? window.innerHeight : 900) - hoveredCell.top + 8}px`,
+                    }),
+              }}
+            >
+              <span className={styles.hoverTitle}>
+                Suggested: {displayValue(hoveredData.ai_value)}
+              </span>
+              <span className={styles.hoverBody}>{hoveredData.rationale}</span>
+            </div>
+          );
+        })()}
     </div>
   );
 }

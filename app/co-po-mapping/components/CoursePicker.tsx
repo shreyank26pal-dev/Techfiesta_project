@@ -106,12 +106,6 @@ export default function CoursePicker({
                   <span className={styles.courseName}>
                     {course.course_code} — {course.course_title}
                   </span>
-                  <span className={styles.courseMeta}>
-                    {course.department} · {course.version}
-                    {course.approved_at
-                      ? ` · Approved ${course.approved_at}`
-                      : ""}
-                  </span>
                 </span>
                 <span className={styles.statusIndicator}>
                   <span

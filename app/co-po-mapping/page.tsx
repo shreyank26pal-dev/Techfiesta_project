@@ -2,18 +2,17 @@
 
 import { useMemo, useState } from "react";
 import Button from "../components/Button";
-import Tabs from "../components/Tabs";
 import WorkspaceRail from "../components/WorkspaceRail";
 import CoursePicker from "./components/CoursePicker";
 import ImportExportModal from "./components/ImportExportModal";
 import MappingGrid from "./components/MappingGrid";
 import RationalePanel from "./components/RationalePanel";
+import SuggestionsPanel from "./components/SuggestionsPanel";
 import ValidationPanel from "./components/ValidationPanel";
-import { INITIAL_COURSES, MOCK_ACTORS } from "./mockData";
+import { INITIAL_COURSES } from "./mockData";
 import styles from "./page.module.css";
 import {
   cellKey,
-  computeDisagreementGap,
   type CellSource,
   type CellValue,
   type CourseMatrixRecord,
@@ -23,17 +22,7 @@ import {
 } from "./types";
 import { validateCourseMatrix } from "./validation";
 
-const ROLE_TABS = [
-  { value: "COORDINATOR", label: "Course Coordinator" },
-  { value: "HOD", label: "HoD" },
-];
-
 export default function CoPoMappingPage() {
-  const [actorKey, setActorKey] = useState<"COORDINATOR" | "HOD">(
-    "COORDINATOR"
-  );
-  const actor = MOCK_ACTORS[actorKey];
-
   const [courses, setCourses] = useState<CourseMatrixRecord[]>(INITIAL_COURSES);
   const academicYears = useMemo(
     () => Array.from(new Set(courses.map((c) => c.academic_year))),
@@ -45,24 +34,14 @@ export default function CoPoMappingPage() {
   );
   const [showPicker, setShowPicker] = useState<boolean>(false);
 
-  // Focused cell & pending disagreement state
+  // Focused cell state
   const [focusedCoord, setFocusedCoord] = useState<{
     coId: string;
     poId: string;
   } | null>({ coId: "CO1", poId: "PO3" });
-  const [pendingDisagreement, setPendingDisagreement] = useState<{
-    coId: string;
-    poId: string;
-    value: CellValue;
-  } | null>(null);
-  const [disagreementError, setDisagreementError] = useState<string | null>(
-    null
-  );
 
-  // Screen 6 & Screen 7 modals/prompts
+  // Screen 6 modals
   const [showImportExport, setShowImportExport] = useState(false);
-  const [returnComment, setReturnComment] = useState("");
-  const [showReturnBox, setShowReturnBox] = useState(false);
 
   // Screen 8 loading / error / empty simulation states
   const [coursesLoading, setCoursesLoading] = useState(false);
@@ -82,15 +61,12 @@ export default function CoPoMappingPage() {
 
   const isReadOnly = useMemo(() => {
     if (!activeCourse) return true;
-    if (activeCourse.status === "Approved" || activeCourse.status === "Locked") {
-      return true;
-    }
-    if (actor.role === "HOD") {
-      return true;
-    }
-    // Coordinator cannot edit once Submitted unless returned
-    return activeCourse.status === "Submitted";
-  }, [activeCourse, actor.role]);
+    return (
+      activeCourse.status === "Approved" ||
+      activeCourse.status === "Locked" ||
+      activeCourse.status === "Submitted"
+    );
+  }, [activeCourse]);
 
   const updateCourse = (
     courseId: string,
@@ -104,8 +80,6 @@ export default function CoPoMappingPage() {
   const handleSelectCourse = (courseId: string) => {
     setSelectedCourseId(courseId);
     setShowPicker(false);
-    setPendingDisagreement(null);
-    setDisagreementError(null);
     const target = courses.find((c) => c.course_id === courseId);
     if (target && target.cos[0] && target.pos[0]) {
       setFocusedCoord({
@@ -128,21 +102,6 @@ export default function CoPoMappingPage() {
     const existing = activeCourse.cells[key];
     if (!existing) return false;
 
-    const gap = computeDisagreementGap(nextValue, existing.ai_value);
-    const hasNotes = Boolean(existing.notes && existing.notes.trim().length > 0);
-
-    // Screen 4: Require notes before saving when manual value differs from AI value
-    if (gap.differs && !hasNotes) {
-      setFocusedCoord({ coId, poId });
-      setPendingDisagreement({ coId, poId, value: nextValue });
-      setDisagreementError(
-        `Notes are required before saving a ${gap.severity} disagreement (${existing.ai_value} → ${nextValue === "NA" ? "N/A" : nextValue}).`
-      );
-      return false;
-    }
-
-    setPendingDisagreement(null);
-    setDisagreementError(null);
     updateCourse(activeCourse.course_id, (c) => ({
       ...c,
       cells: {
@@ -157,36 +116,18 @@ export default function CoPoMappingPage() {
     return true;
   };
 
-  const handleSaveWithNotes = (
-    coId: string,
-    poId: string,
-    value: CellValue,
-    source: CellSource,
-    notes: string
-  ) => {
+  const handleSaveNotes = (coId: string, poId: string, notes: string) => {
     if (!activeCourse || isReadOnly) return;
     const key = cellKey(coId, poId);
     const existing = activeCourse.cells[key];
     if (!existing) return;
 
-    const gap = computeDisagreementGap(value, existing.ai_value);
-    if (gap.differs && notes.trim().length === 0) {
-      setDisagreementError(
-        "Add a faculty note explaining why this value differs from the suggested value."
-      );
-      return;
-    }
-
-    setPendingDisagreement(null);
-    setDisagreementError(null);
     updateCourse(activeCourse.course_id, (c) => ({
       ...c,
       cells: {
         ...c.cells,
         [key]: {
           ...existing,
-          value,
-          source,
           notes,
         },
       },
@@ -198,8 +139,6 @@ export default function CoPoMappingPage() {
     const key = cellKey(coId, poId);
     const existing = activeCourse.cells[key];
     if (!existing) return;
-    setPendingDisagreement(null);
-    setDisagreementError(null);
     updateCourse(activeCourse.course_id, (c) => ({
       ...c,
       cells: {
@@ -263,38 +202,6 @@ export default function CoPoMappingPage() {
     }, 1100);
   };
 
-  const handleSubmit = () => {
-    if (!activeCourse || validation.flags.length > 0) return;
-    updateCourse(activeCourse.course_id, (c) => ({
-      ...c,
-      status: "Submitted",
-      hod_comment: undefined,
-    }));
-  };
-
-  const handleApproveAndLock = () => {
-    if (!activeCourse || actor.role !== "HOD") return;
-    const today = new Date().toISOString().slice(0, 10);
-    updateCourse(activeCourse.course_id, (c) => ({
-      ...c,
-      status: "Locked",
-      approved_at: today,
-      hod_comment: undefined,
-    }));
-    setShowReturnBox(false);
-  };
-
-  const handleReturnWithComment = () => {
-    if (!activeCourse || actor.role !== "HOD" || !returnComment.trim()) return;
-    updateCourse(activeCourse.course_id, (c) => ({
-      ...c,
-      status: "Draft",
-      hod_comment: returnComment.trim(),
-    }));
-    setReturnComment("");
-    setShowReturnBox(false);
-  };
-
   const focusedCell = useMemo(() => {
     if (!activeCourse || !focusedCoord) return null;
     return (
@@ -316,130 +223,49 @@ export default function CoPoMappingPage() {
     );
   }, [activeCourse, focusedCoord]);
 
-  const pendingForFocused =
-    pendingDisagreement &&
-    focusedCoord &&
-    pendingDisagreement.coId === focusedCoord.coId &&
-    pendingDisagreement.poId === focusedCoord.poId
-      ? pendingDisagreement.value
-      : undefined;
-
   return (
     <div className={`${styles.shell} page-canvas-bg`}>
       <WorkspaceRail activeRoute="co-po-mapping" />
 
       <main className={styles.main}>
         <header className={styles.topBar}>
-          <div className={styles.titleBlock}>
-            <h1 className="type-headline-md">
-              {activeCourse
-                ? `${activeCourse.course_code} — ${activeCourse.course_title}`
-                : "CO–PO/PSO Mapping"}
+          <div className={styles.floatingPill}>
+            <h1 className={`type-title-lg ${styles.courseTitle}`}>
+              {activeCourse ? activeCourse.course_title : "CO–PO/PSO Mapping"}
             </h1>
-            {activeCourse && (
-              <span className={styles.statusMeta}>
-                {activeCourse.academic_year} · {activeCourse.version} ·{" "}
-                {activeCourse.status}
-                {activeCourse.approved_at
-                  ? ` · Approved ${activeCourse.approved_at}`
-                  : ""}
-              </span>
-            )}
-          </div>
-
-          <div className={styles.toolbarActions}>
-            <Tabs
-              items={ROLE_TABS}
-              defaultValue="COORDINATOR"
-              ariaLabel="Active role"
-              onValueChange={(val) => {
-                setActorKey(val as "COORDINATOR" | "HOD");
-                setShowReturnBox(false);
-              }}
-            />
-
             <Button
               variant="secondary"
               onClick={() => setShowPicker((prev) => !prev)}
             >
-              {showPicker ? "Hide courses" : "Switch course"}
+              {showPicker ? "Close courses" : "Switch course"}
             </Button>
+          </div>
 
-            {activeCourse && (
-              <Button
-                variant="secondary"
-                onClick={() => setShowImportExport(true)}
+          {activeCourse && (
+            <Button
+              variant="secondary"
+              onClick={() => setShowImportExport(true)}
+              aria-label="Import or Export"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                style={{ marginRight: 6, verticalAlign: "-2px" }}
               >
-                Import / Export
-              </Button>
-            )}
-
-            {actor.is_coordinator &&
-              activeCourse &&
-              activeCourse.status === "Draft" && (
-                <Button
-                  variant="primary"
-                  disabled={validation.flags.length > 0 || aiGenerating}
-                  onClick={handleSubmit}
-                >
-                  Submit for HoD review
-                </Button>
-              )}
-
-            {actor.role === "HOD" &&
-              activeCourse &&
-              activeCourse.status === "Submitted" && (
-                <>
-                  <Button variant="primary" onClick={handleApproveAndLock}>
-                    Approve & lock
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    onClick={() => setShowReturnBox((prev) => !prev)}
-                  >
-                    Return with comment
-                  </Button>
-                </>
-              )}
-          </div>
+                <path d="M7 16V4m0 0L3 8m4-4l4 4" />
+                <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+              </svg>
+              Import / Export
+            </Button>
+          )}
         </header>
-
-        {activeCourse?.hod_comment && (
-          <div className={styles.hodBanner} role="status">
-            <span className="type-label-sm">HoD return comment:</span>
-            <span className="type-body-md">{activeCourse.hod_comment}</span>
-          </div>
-        )}
-
-        {showReturnBox && actor.role === "HOD" && (
-          <div className={styles.returnBox}>
-            <label className={styles.returnLabel}>
-              <span className="type-label-sm">
-                Reason for returning to Course Coordinator
-              </span>
-              <input
-                type="text"
-                value={returnComment}
-                onChange={(e) => setReturnComment(e.target.value)}
-                placeholder="Specify which CO–PO alignments need revision..."
-                className={styles.returnInput}
-              />
-            </label>
-            <Button
-              variant="primary"
-              disabled={!returnComment.trim()}
-              onClick={handleReturnWithComment}
-            >
-              Confirm return
-            </Button>
-            <Button
-              variant="tertiary"
-              onClick={() => setShowReturnBox(false)}
-            >
-              Cancel
-            </Button>
-          </div>
-        )}
 
         {showPicker && (
           <CoursePicker
@@ -459,47 +285,43 @@ export default function CoPoMappingPage() {
         )}
 
         {activeCourse ? (
-          <div className={styles.workspaceGrid}>
-            <div className={styles.matrixColumn}>
-              <MappingGrid
-                course={activeCourse}
-                readOnly={isReadOnly}
-                aiGenerating={aiGenerating}
-                error={gridError}
-                onRetry={() => setGridError(null)}
-                focusedCoord={focusedCoord}
-                onFocusCell={(coId, poId) => {
-                  setFocusedCoord({ coId, poId });
-                  setDisagreementError(null);
-                }}
-                onAttemptSaveCell={handleAttemptSaveCell}
-                cellFlags={validation.cellFlags}
-              />
+          <div className={styles.workspaceStack}>
+            <MappingGrid
+              course={activeCourse}
+              readOnly={isReadOnly}
+              aiGenerating={aiGenerating}
+              error={gridError}
+              onRetry={() => setGridError(null)}
+              focusedCoord={focusedCoord}
+              onFocusCell={(coId, poId) => {
+                setFocusedCoord({ coId, poId });
+              }}
+              onAttemptSaveCell={handleAttemptSaveCell}
+              cellFlags={validation.cellFlags}
+            />
 
-              <ValidationPanel
-                flags={validation.flags}
-                onJumpToCell={(coId, poId) => {
-                  setFocusedCoord({ coId, poId });
-                }}
-              />
-            </div>
-
-            <div className={styles.sideColumn}>
+            <div className={styles.bottomDock}>
               <RationalePanel
                 cell={focusedCell}
                 co={focusedCo}
                 po={focusedPo}
                 readOnly={isReadOnly}
-                pendingDisagreementValue={pendingForFocused}
-                disagreementError={disagreementError}
-                onSaveWithNotes={handleSaveWithNotes}
+                onSaveNotes={handleSaveNotes}
+              />
+
+              <SuggestionsPanel
+                cell={focusedCell}
+                readOnly={isReadOnly}
                 onAcceptAi={handleAcceptAi}
-                onCancelPending={() => {
-                  setPendingDisagreement(null);
-                  setDisagreementError(null);
-                }}
               />
             </div>
+
+            <ValidationPanel
+              flags={validation.flags}
+              onJumpToCell={(coId, poId) => {
+                setFocusedCoord({ coId, poId });
+              }}
+            />
           </div>
         ) : (
           <div className={styles.emptySelection}>
