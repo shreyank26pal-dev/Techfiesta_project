@@ -392,8 +392,14 @@ def update_matrix_cells(
     course_id: str,
     updates: list[MatrixCellUpdateItem],
     actor_id: str,
+    strict_disagreement_notes: bool = False,
 ) -> CourseMatrixRecordDTO:
-    """Apply cell edits / AI acceptance while enforcing Draft-only edits and disagreement notes."""
+    """Apply cell edits, notes-only updates, or AI acceptance on Draft matrices.
+
+    Supports immediate table-first cell saving (guru-ui redesign): major disagreements
+    without notes are saved and surfaced as UNEXPLAINED_MAJOR_DISAGREEMENT flags that
+    block Draft -> Submitted unless strict_disagreement_notes=True is requested.
+    """
     course = _load_course_or_404(db, course_id)
     if course.mapping_status not in EDITABLE_STATUSES:
         raise HTTPException(
@@ -430,6 +436,8 @@ def update_matrix_cells(
             .first()
         )
         ai_val = db_int_to_cell_value(existing.ai_suggested_level) if existing else None
+        existing_val = db_int_to_cell_value(existing.correlation_level) if existing else None
+        has_value_field = "value" in item.model_fields_set
 
         if item.accept_ai:
             if ai_val is None:
@@ -444,14 +452,20 @@ def update_matrix_cells(
                     },
                 )
             next_val = ai_val
-            next_source = "ai"
+            next_source = item.source or "ai"
             next_notes = item.notes if item.notes is not None else (existing.manual_reason if existing else "")
             next_status = "APPROVED"
+        elif not has_value_field and item.notes is not None:
+            # Notes-only blur save from RationalePanel
+            next_val = existing_val
+            next_notes = item.notes
+            next_source = item.source or (existing.source if existing else "manual")
+            next_status = existing.approval_status if existing else "APPROVED"
         else:
             next_val = item.value
             next_notes = item.notes if item.notes is not None else (existing.manual_reason if existing else "")
             differs, _, severity = compute_disagreement_gap(next_val, ai_val)
-            if differs and not next_notes.strip():
+            if strict_disagreement_notes and differs and not next_notes.strip():
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail={
@@ -465,7 +479,10 @@ def update_matrix_cells(
                         }
                     },
                 )
-            if ai_val is None:
+            if item.source:
+                next_source = item.source
+                next_status = "MODIFIED" if next_source == "edited" else "APPROVED"
+            elif ai_val is None:
                 next_source = "manual"
                 next_status = "APPROVED"
             elif next_val == ai_val:
@@ -500,6 +517,92 @@ def update_matrix_cells(
             )
 
     db.commit()
+    return serialize_course_matrix(db, course_id)
+
+
+def _bloom_display_to_code(bloom: str) -> str:
+    rev = {v.lower(): k for k, v in BLOOM_DISPLAY_MAP.items()}
+    key = bloom.strip().lower()
+    if key in rev:
+        return rev[key]
+    if bloom.upper().startswith("L"):
+        return bloom.upper()
+    return "L3_APPLY"
+
+
+def import_course_matrix(
+    db: Session,
+    course_id: str,
+    cos_items: list[Any],
+    pos_items: list[Any],
+    run_ai_suggest: bool = True,
+) -> CourseMatrixRecordDTO:
+    """Replace imported COs (and optionally upsert PO/PSOs), reset to Draft, and run AI suggest."""
+    course = _load_course_or_404(db, course_id)
+    if course.mapping_status in ("Approved", "Locked"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": {
+                    "code": "MATRIX_READ_ONLY",
+                    "message": f"Cannot import into a '{course.mapping_status}' matrix.",
+                    "details": {"status": course.mapping_status},
+                }
+            },
+        )
+
+    old_cos = db.query(ObeCourseOutcome).filter(ObeCourseOutcome.course_id == course.id).all()
+    old_co_ids = [c.id for c in old_cos]
+    if old_co_ids:
+        db.query(ObeCoPoMapping).filter(ObeCoPoMapping.co_id.in_(old_co_ids)).delete(synchronize_session=False)
+        db.query(ObeCourseOutcome).filter(ObeCourseOutcome.course_id == course.id).delete(synchronize_session=False)
+
+    for po_item in pos_items:
+        code = po_item.po_id.strip().upper()
+        if not code:
+            continue
+        existing_po = (
+            db.query(CoreProgramOutcome)
+            .filter(CoreProgramOutcome.program_id == course.program_id, CoreProgramOutcome.code == code)
+            .first()
+        )
+        if existing_po:
+            existing_po.title = po_item.short_name
+            existing_po.description = po_item.definition
+            existing_po.po_type = po_item.kind
+        else:
+            db.add(
+                CoreProgramOutcome(
+                    id=f"po-{course.program_id}-{code.lower()}-{uuid4().hex[:4]}",
+                    program_id=course.program_id,
+                    code=code,
+                    po_type=po_item.kind,
+                    title=po_item.short_name,
+                    description=po_item.definition,
+                )
+            )
+
+    for idx, co_item in enumerate(cos_items, start=1):
+        code = co_item.co_id.strip().upper() or f"CO{idx}"
+        db.add(
+            ObeCourseOutcome(
+                id=f"co-{course.id}-{code.lower()}-{uuid4().hex[:4]}",
+                course_id=course.id,
+                co_code=code,
+                statement=co_item.co_text.strip(),
+                bloom_target_level=_bloom_display_to_code(co_item.bloom_level),
+                quality_score=0.9,
+                status="APPROVED",
+            )
+        )
+
+    course.mapping_status = "Draft"
+    course.approved_at = None
+    course.hod_comment = None
+    db.commit()
+
+    if run_ai_suggest:
+        return ai_suggest_matrix(db=db, course_id=course_id, overwrite_manual=True)
     return serialize_course_matrix(db, course_id)
 
 

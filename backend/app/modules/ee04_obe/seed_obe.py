@@ -30,6 +30,7 @@ CS301_COS = [
     ("CO3", "Construct binary search trees, AVL balanced trees, and priority heaps to optimize search and retrieval operations.", "Create", 48.0),
     ("CO4", "Apply graph traversal algorithms (BFS, DFS) and shortest-path strategies to solve network routing problems.", "Apply", 66.0),
     ("CO5", "Evaluate sorting and hashing techniques with collision resolution for large-scale data indexing.", "Evaluate", 59.0),
+    ("CO6", "Select and justify algorithmic paradigms such as greedy, divide-and-conquer, and dynamic programming for optimization problems.", "Evaluate", 63.0),
 ]
 
 CS302_COS = [
@@ -56,7 +57,7 @@ GURU_COURSES = [
 CS301_PRESETS: dict[tuple[str, str], tuple[int, int, str, str, str]] = {
     ("CO1", "PO1"): (3, 3, "manual", "Asymptotic complexity builds directly on discrete math and calculus bounds.", ""),
     ("CO1", "PO2"): (3, 3, "manual", "Core problem analysis skill: decomposing algorithm bottlenecks.", ""),
-    ("CO1", "PO3"): (2, 2, "ai", "Complexity insights inform component selection during design.", ""),
+    ("CO1", "PO3"): (1, 3, "edited", "Baseline rubric scored 3 assuming design trade-offs are covered alongside complexity proofs.", ""),
     ("CO1", "PSO1"): (3, 3, "ai", "Directly aligns with designing efficient algorithmic software systems.", ""),
     ("CO2", "PO1"): (2, 2, "manual", "Applies foundational pointer and memory layout principles.", ""),
     ("CO2", "PO3"): (3, 3, "manual", "Designing custom ADTs (stacks, queues, lists) from scratch.", ""),
@@ -192,9 +193,9 @@ def seed_golden_obe(db: Session) -> None:
         pos.append(existing_po)
     db.flush()
 
-    # Keep legacy course-cs301 COs for EE01 tests
+    # Keep legacy course-cs301 COs (CO1-CO5) for EE01 tests
     if db.query(ObeCourseOutcome).filter(ObeCourseOutcome.course_id == "course-cs301").count() == 0:
-        for co_code, stmt, bloom, older in CS301_COS:
+        for co_code, stmt, bloom, older in CS301_COS[:5]:
             db.add(
                 ObeCourseOutcome(
                     id=f"co-cs301-{co_code.lower()}",

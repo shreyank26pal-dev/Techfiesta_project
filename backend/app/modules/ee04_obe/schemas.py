@@ -214,10 +214,31 @@ class MatrixCellUpdateItem(BaseModel):
     value: CellValueType = None
     notes: str | None = None
     accept_ai: bool = False
+    source: CellSourceType | None = None
 
 
 class MatrixCellsUpdateRequest(BaseModel):
     cells: list[MatrixCellUpdateItem]
+    strict_disagreement_notes: bool = False
+
+
+class MatrixImportCoItem(BaseModel):
+    co_id: str
+    co_text: str
+    bloom_level: str = "Apply"
+
+
+class MatrixImportPoItem(BaseModel):
+    po_id: str
+    short_name: str
+    definition: str = ""
+    kind: Literal["PO", "PSO"] = "PO"
+
+
+class MatrixImportRequest(BaseModel):
+    cos: list[MatrixImportCoItem] = Field(..., min_length=1)
+    pos: list[MatrixImportPoItem] = Field(default_factory=list)
+    run_ai_suggest: bool = True
 
 
 class MatrixAiSuggestRequest(BaseModel):

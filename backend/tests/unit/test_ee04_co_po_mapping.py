@@ -58,12 +58,15 @@ def test_list_guru_courses_and_validation_flags(tmp_path):
     assert {"cs301-2026", "cs302-2026", "cs303-2026", "cs301-2025"}.issubset(courses.keys())
     cs301 = courses["cs301-2026"]
     assert cs301["status"] == "Draft"
-    assert len(cs301["cos"]) == 5
+    assert len(cs301["cos"]) == 6
     assert len(cs301["pos"]) == 15
     assert cs301["validation"]["is_valid"] is False
 
     flagged_po_ids = {f["po_id"] for f in cs301["validation"]["flags"] if f["type"] == "PO_NO_CO"}
     assert flagged_po_ids == {"PO7", "PO11"}
+    major_flags = [f for f in cs301["validation"]["flags"] if f["type"] == "UNEXPLAINED_MAJOR_DISAGREEMENT"]
+    assert len(major_flags) == 1
+    assert major_flags[0]["co_id"] == "CO1" and major_flags[0]["po_id"] == "PO3"
 
     # Blocking flags prevent Draft -> Submitted transition
     sub_blocked = client.post("/api/v1/obe/co-po-mapping/courses/cs301-2026/submit", headers=FACULTY_HEADERS)
@@ -74,40 +77,49 @@ def test_list_guru_courses_and_validation_flags(tmp_path):
 def test_disagreement_note_enforcement_submit_and_hod_workflow(tmp_path):
     client = _build_client(tmp_path)
 
-    # Attempting to override PO7/PO11 (seeded as AI=NA) without a note fails
+    # Strict disagreement mode rejects override without notes
     missing_note = client.put(
         "/api/v1/obe/co-po-mapping/courses/cs301-2026/cells",
-        json={"cells": [{"co_id": "CO1", "po_id": "PO7", "value": "1", "notes": ""}]},
+        json={
+            "strict_disagreement_notes": True,
+            "cells": [{"co_id": "CO1", "po_id": "PO7", "value": "1", "notes": ""}],
+        },
         headers=FACULTY_HEADERS,
     )
     assert missing_note.status_code == 400
     assert missing_note.json()["detail"]["error"]["code"] == "DISAGREEMENT_NOTE_REQUIRED"
 
-    # Fixing PO7 and PO11 with notes clears PO_NO_CO validation flags
+    # Table-first inline save succeeds immediately without notes, leaving UNEXPLAINED_MAJOR_DISAGREEMENT blocking submit
+    inline_save = client.put(
+        "/api/v1/obe/co-po-mapping/courses/cs301-2026/cells",
+        json={
+            "cells": [
+                {"co_id": "CO1", "po_id": "PO7", "value": "1"},
+                {"co_id": "CO4", "po_id": "PO11", "value": "1"},
+            ]
+        },
+        headers=FACULTY_HEADERS,
+    )
+    assert inline_save.status_code == 200
+    assert inline_save.json()["cells"]["CO1::PO7"]["source"] == "edited"
+
+    # Partial notes-only blur update preserves cell value ("1") while resolving major disagreement flags
     fixed = client.put(
         "/api/v1/obe/co-po-mapping/courses/cs301-2026/cells",
         json={
             "cells": [
-                {
-                    "co_id": "CO1",
-                    "po_id": "PO7",
-                    "value": "1",
-                    "notes": "Low algorithmic energy complexity touches sustainability.",
-                },
-                {
-                    "co_id": "CO4",
-                    "po_id": "PO11",
-                    "value": "1",
-                    "notes": "Team graph-routing mini-project introduces basic milestone tracking.",
-                },
+                {"co_id": "CO1", "po_id": "PO3", "notes": "Complexity proofs precede design patterns in CS301."},
+                {"co_id": "CO1", "po_id": "PO7", "notes": "Low algorithmic energy complexity touches sustainability."},
+                {"co_id": "CO4", "po_id": "PO11", "notes": "Team graph-routing mini-project tracks milestones."},
             ]
         },
         headers=FACULTY_HEADERS,
     )
     assert fixed.status_code == 200
     data = fixed.json()
+    assert data["cells"]["CO1::PO3"]["value"] == "1"
+    assert data["cells"]["CO1::PO7"]["value"] == "1"
     assert data["validation"]["is_valid"] is True
-    assert data["cells"]["CO1::PO7"]["source"] == "edited"
 
     # Coordinator submits Draft -> Submitted
     submitted = client.post("/api/v1/obe/co-po-mapping/courses/cs301-2026/submit", headers=FACULTY_HEADERS)
@@ -155,7 +167,7 @@ def test_ai_suggest_and_exports(tmp_path):
     )
     assert suggested.status_code == 200
     payload = suggested.json()
-    assert len(payload["cells"]) == 5 * 15
+    assert len(payload["cells"]) == 6 * 15
     assert payload["cells"]["CO1::PO1"]["rationale"] != ""
 
     xlsx_resp = client.get("/api/v1/obe/co-po-mapping/courses/cs301-2026/export?format=xlsx", headers=FACULTY_HEADERS)
@@ -167,6 +179,24 @@ def test_ai_suggest_and_exports(tmp_path):
     assert md_resp.status_code == 200
     assert "text/markdown" in md_resp.headers["content-type"]
     assert b"| CO1 |" in md_resp.content
+
+    imported = client.post(
+        "/api/v1/obe/co-po-mapping/courses/cs301-2026/import",
+        json={
+            "cos": [
+                {"co_id": "CO1", "co_text": "Formulate asymptotic algorithm bounds.", "bloom_level": "Analyze"},
+                {"co_id": "CO2", "co_text": "Design balanced tree and graph data structures.", "bloom_level": "Create"},
+            ],
+            "pos": [],
+            "run_ai_suggest": True,
+        },
+        headers=FACULTY_HEADERS,
+    )
+    assert imported.status_code == 200
+    imp_data = imported.json()
+    assert len(imp_data["cos"]) == 2
+    assert len(imp_data["cells"]) == 2 * 15
+    assert imp_data["status"] == "Draft"
 
 
 def test_ee04_co_setting_doc_ids_context_notes_and_single_co_patch(tmp_path):

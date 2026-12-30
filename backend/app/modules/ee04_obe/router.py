@@ -11,6 +11,7 @@ from app.modules.ee04_obe.co_po_mapping_service import (
     ai_suggest_matrix,
     approve_and_lock_matrix,
     export_course_matrix,
+    import_course_matrix,
     list_course_matrices,
     return_matrix_with_comment,
     serialize_course_matrix,
@@ -42,6 +43,7 @@ from app.modules.ee04_obe.schemas import (
     DocumentUploadResponse,
     MatrixAiSuggestRequest,
     MatrixCellsUpdateRequest,
+    MatrixImportRequest,
     MatrixReturnRequest,
     RawConvertRequest,
 )
@@ -608,8 +610,31 @@ def put_mapping_cells(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(require_role([UserRole.FACULTY, UserRole.ADMIN, UserRole.HOD])),
 ) -> CourseMatrixRecordDTO:
-    """Save cell edits or AI acceptances; rejects disagreement overrides without notes."""
-    return update_matrix_cells(db=db, course_id=course_id, updates=payload.cells, actor_id=user.id)
+    """Save cell edits, notes-only blur updates, or AI acceptances."""
+    return update_matrix_cells(
+        db=db,
+        course_id=course_id,
+        updates=payload.cells,
+        actor_id=user.id,
+        strict_disagreement_notes=payload.strict_disagreement_notes,
+    )
+
+
+@router.post("/co-po-mapping/courses/{course_id}/import", response_model=CourseMatrixRecordDTO)
+def post_import_matrix(
+    course_id: str,
+    payload: MatrixImportRequest,
+    db: Session = Depends(get_db),
+    _: CurrentUser = Depends(require_role([UserRole.FACULTY, UserRole.ADMIN, UserRole.HOD])),
+) -> CourseMatrixRecordDTO:
+    """Import parsed COs/POs from Excel/CSV template and run AI correlation suggestions."""
+    return import_course_matrix(
+        db=db,
+        course_id=course_id,
+        cos_items=payload.cos,
+        pos_items=payload.pos,
+        run_ai_suggest=payload.run_ai_suggest,
+    )
 
 
 @router.post("/co-po-mapping/courses/{course_id}/ai-suggest", response_model=CourseMatrixRecordDTO)
