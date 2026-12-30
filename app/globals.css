@@ -66,6 +66,21 @@ button {
   --color-inverse-on-surface: #F9FAFB;
   --color-primary-tint: #F1F5F9;
   --color-secondary-tint: #E0F2FE;
+
+  /* CO-PO/PSO Matrix value tints (module exception to design.md) */
+  --color-val-3: #DCFCE7;
+  --color-val-3-text: #166534;
+  --color-val-2: #E0F2FE;
+  --color-val-2-text: #0C4A6E;
+  --color-val-1: #FEF3C7;
+  --color-val-1-text: #92400E;
+  --color-val-na: #F3F4F6;
+  --color-val-na-text: #4B5563;
+  --color-val-ai: #F5F3FF;
+  --color-val-ai-dot: #6D28D9;
+  --color-val-manual-dot: #0369A1;
+  --color-val-edited-dot: #B45309;
+  --color-val-flag-border: #B91C1C;
 }
 
 /* Dark palette — applied only via explicit .dark class, never prefers-color-scheme */
