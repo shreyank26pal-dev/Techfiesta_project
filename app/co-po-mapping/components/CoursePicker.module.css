@@ -1,5 +1,4 @@
 .container {
-  background: var(--color-surface-lowest);
   border: 1px solid var(--color-outline-variant);
   border-radius: var(--radius-lg);
   padding: 16px 20px;

@@ -1,6 +1,5 @@
 "use client";
 
-import Button from "../../components/Button";
 import type { CellValue, MappingCell } from "../types";
 import styles from "./SuggestionsPanel.module.css";
 
@@ -45,12 +44,13 @@ export default function SuggestionsPanel({
           matches ? (
             <span className={styles.matchedText}>Matches cell</span>
           ) : (
-            <Button
-              variant="secondary"
+            <button
+              type="button"
+              className={styles.applyButton}
               onClick={() => onAcceptAi(cell.co_id, cell.po_id)}
             >
               Apply suggestion
-            </Button>
+            </button>
           )
         )}
       </div>

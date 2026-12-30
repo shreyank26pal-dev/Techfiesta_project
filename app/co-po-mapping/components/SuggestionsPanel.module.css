@@ -1,12 +1,11 @@
 .panel {
   border: 1px solid var(--color-outline-variant);
   border-radius: var(--radius-xl);
-  background: var(--color-surface-lowest);
-  padding: 18px 20px;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  box-shadow: var(--shadow-sm);
+  gap: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
 }
 
 .header {
@@ -25,8 +24,8 @@
 .choiceCard {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: 10px;
+  padding: 10px 12px;
   border-radius: var(--radius-md);
   border: 1px solid var(--color-outline-variant);
   background: var(--color-surface-low);
@@ -62,6 +61,43 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+}
+
+.applyButton {
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(120deg, #a7f3d0, #bae6fd, #ddd6fe, #fed7aa) border-box;
+  color: var(--color-on-surface);
+  white-space: nowrap;
+  transition:
+    box-shadow var(--motion-state),
+    background var(--motion-state);
+}
+
+.applyButton:hover {
+  background:
+    linear-gradient(
+        120deg,
+        rgba(167, 243, 208, 0.28),
+        rgba(186, 230, 253, 0.28),
+        rgba(221, 214, 254, 0.28),
+        rgba(254, 215, 170, 0.28)
+      )
+      padding-box,
+    linear-gradient(120deg, #a7f3d0, #bae6fd, #ddd6fe, #fed7aa) border-box;
+  box-shadow: 0 0 12px rgba(186, 230, 253, 0.45);
+}
+
+.applyButton:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 2px;
 }
 
 .matchedText {

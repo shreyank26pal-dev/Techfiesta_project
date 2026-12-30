@@ -83,7 +83,7 @@ export default function RationalePanel({
       <label className={styles.fieldLabel}>
         <span className="type-label-sm">Faculty notes (optional)</span>
         <textarea
-          rows={2}
+          rows={1}
           readOnly={readOnly}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
