@@ -13,6 +13,7 @@ GET /factory/options/{id}/card, so the teacher reads questions sooner.
 from __future__ import annotations
 
 import asyncio
+import logging
 import difflib
 import re
 import uuid
@@ -28,6 +29,8 @@ from app.schemas.papers import JustificationCard
 from app.services.cache import ai_cache
 from app.services.llm import LLMError, gemini_available, gemini_json, ollama_chat
 
+log = logging.getLogger("uvicorn.error")
+_card_lock = asyncio.Lock()
 BLOOM = {1: "Remember", 2: "Understand", 3: "Apply", 4: "Analyze", 5: "Evaluate", 6: "Create"}
 OPTIONS = "factory_options"
 CACHE_COLL = "ai_cache"
@@ -227,11 +230,13 @@ async def _new_question(course, co, marks, avoid, teacher_prompt: str = "", temp
 
 async def _modify(course, co, marks, question, avoid, teacher_prompt: str = "") -> str:
     msgs = [{"role": "user", "content": prompt_modify(course, co, marks, question, teacher_prompt)}]
+    problem, text = "no answer", ""
     for _ in range(2):
         text = clean_question(await ollama_chat(settings.card_model, msgs, max_tokens=180))
-        if check_question(text, [a for a in avoid if a != question], check_training=False) is None:
+        problem = check_question(text, [a for a in avoid if a != question], check_training=False)
+        if problem is None:
             return text
-    raise LLMError("Rewrite failed the checks twice.")
+    raise LLMError(f"Rewrite failed the checks twice ({problem}): {text[:120]!r}")
 
 
 async def local_card(co, marks, question) -> dict[str, Any]:
@@ -243,7 +248,7 @@ async def local_card(co, marks, question) -> dict[str, Any]:
             msgs,
             json_schema=CardOut.model_json_schema(),
             temperature=0.3,
-            max_tokens=280,
+            max_tokens=700,  # 280 cut long cards off mid-JSON
         )
         try:
             return fix_scheme(CardOut.model_validate_json(raw).model_dump(), marks)
@@ -291,15 +296,23 @@ async def _local_options(
     options = []
     temps = [0.45, 0.65, 0.80]
     # Ollama on a laptop runs one request at a time, so go in order (all new questions first).
+    # One bad answer only drops that option; we fail only if nothing worked.
+    problems: list[str] = []
     for idx in range(n_new):
-        text = await _new_question(
-            course,
-            co,
-            marks,
-            avoid,
-            teacher_prompt=teacher_prompt,
-            temp=temps[idx % len(temps)],
-        )
+        try:
+            text = await _new_question(
+                course,
+                co,
+                marks,
+                avoid,
+                teacher_prompt=teacher_prompt,
+                temp=temps[idx % len(temps)],
+            )
+        except LLMError as exc:
+            if "not reachable" in str(exc) or "answered" in str(exc):
+                raise  # Ollama itself is down: let the fallback take over
+            problems.append(f"new question {idx + 1}: {exc}")
+            continue
         avoid.append(text)
         options.append(_option("new", text, marks, co, new_by, past_papers=past_papers))
     if bank:
@@ -307,8 +320,17 @@ async def _local_options(
             _option("bank", bank[0]["text"], marks, co, "qwen", bank[0]["_id"], past_papers=past_papers)
         )
         src = bank[1] if len(bank) > 1 else bank[0]
-        text = await _modify(course, co, marks, src["text"], avoid, teacher_prompt=teacher_prompt)
-        options.append(_option("modified", text, marks, co, "qwen", src["_id"], past_papers=past_papers))
+        try:
+            text = await _modify(course, co, marks, src["text"], avoid, teacher_prompt=teacher_prompt)
+            options.append(_option("modified", text, marks, co, "qwen", src["_id"], past_papers=past_papers))
+        except LLMError as exc:
+            if "not reachable" in str(exc) or "answered" in str(exc):
+                raise
+            problems.append(f"rewrite: {exc}")
+    for p in problems:
+        log.warning("Option skipped: %s", p)
+    if not any(o["source"] != "bank" for o in options):
+        raise LLMError("; ".join(problems) or "No options were written.")
     return options
 
 
@@ -450,8 +472,12 @@ async def card_for(option_id: str) -> dict[str, Any]:
     if saved.get("card"):
         return saved["card"]
     try:
-        card = await local_card(saved["co"], saved["marks"], saved["text"])
-    except LLMError:
+        # The screen asks for every card at once, but a laptop runs one Ollama
+        # request at a time. Queue them here so each gets its full timeout.
+        async with _card_lock:
+            card = await local_card(saved["co"], saved["marks"], saved["text"])
+    except LLMError as exc:
+        log.warning("Card failed for %s: %s", option_id, exc)
         ai_cache.meter.fallback_triggers += 1
         if not gemini_available():
             raise

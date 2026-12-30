@@ -150,3 +150,22 @@ def test_docx_upload(client):
     got = r.json()
     assert [(s["id"], s["marks"]) for s in got] == [("Q1", 2), ("Q6", 10)]
     assert got[0]["suggested_cos"][0] == "CO1"
+
+
+def test_bad_rewrite_only_drops_that_option(client, monkeypatch):
+    """A rewrite that fails its checks must not throw away the new questions."""
+    fresh = iter([
+        "Compare SSTF and SCAN for the given request queue and justify the better one.",
+        "Explain indexed file allocation with a neat diagram and one advantage.",
+        "For the head position 53, compute total head movement under C-SCAN.",
+    ])
+
+    async def fake(model, messages, *, json_schema=None, temperature=0.7, max_tokens=400, **kw):
+        if "You rewrite" in messages[-1]["content"]:
+            return "Too short"  # fails the checks every time
+        return next(fresh)
+
+    monkeypatch.setattr(generator, "ollama_chat", fake)
+    r = client.post("/api/v1/factory/options", json={"paper_id": "paper_001", "co_id": "CO5", "marks": 10})
+    assert r.status_code == 200, r.text
+    assert [o["source"] for o in r.json()] == ["new", "new", "new", "bank"]
