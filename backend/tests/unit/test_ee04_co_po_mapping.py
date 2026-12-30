@@ -1,0 +1,206 @@
+"""Unit and API tests for Feature 1.2 (CO-PO/PSO Mapping) and Feature 1.1 enhancements."""
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.core import database as core_database
+from app.core.database import Base, get_db
+from app.main import create_app
+from app.modules.ee01_learning.seed_cs301 import seed_golden_ee01
+from app.modules.ee04_obe.seed_obe import seed_golden_obe
+
+
+def _build_client(tmp_path):
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+        future=True,
+    )
+    TestingSession = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
+    core_database.SessionLocal = TestingSession
+    core_database.engine = engine
+    Base.metadata.create_all(bind=engine)
+
+    db = TestingSession()
+    seed_golden_ee01(db)
+    seed_golden_obe(db)
+    db.close()
+
+    import app.modules.ee04_obe.router as ee04_router
+    ee04_router.UPLOAD_ROOT = tmp_path / "uploads"
+
+    app = create_app()
+
+    def override_db():
+        s = TestingSession()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app.dependency_overrides[get_db] = override_db
+    return TestClient(app)
+
+
+FACULTY_HEADERS = {"X-Demo-User-Id": "fac-101", "X-Demo-Role": "FACULTY"}
+HOD_HEADERS = {"X-Demo-User-Id": "hod-201", "X-Demo-Role": "HOD"}
+
+
+def test_list_guru_courses_and_validation_flags(tmp_path):
+    client = _build_client(tmp_path)
+    resp = client.get("/api/v1/obe/co-po-mapping/courses", headers=FACULTY_HEADERS)
+    assert resp.status_code == 200
+    courses = {c["course_id"]: c for c in resp.json()}
+
+    assert {"cs301-2026", "cs302-2026", "cs303-2026", "cs301-2025"}.issubset(courses.keys())
+    cs301 = courses["cs301-2026"]
+    assert cs301["status"] == "Draft"
+    assert len(cs301["cos"]) == 5
+    assert len(cs301["pos"]) == 15
+    assert cs301["validation"]["is_valid"] is False
+
+    flagged_po_ids = {f["po_id"] for f in cs301["validation"]["flags"] if f["type"] == "PO_NO_CO"}
+    assert flagged_po_ids == {"PO7", "PO11"}
+
+    # Blocking flags prevent Draft -> Submitted transition
+    sub_blocked = client.post("/api/v1/obe/co-po-mapping/courses/cs301-2026/submit", headers=FACULTY_HEADERS)
+    assert sub_blocked.status_code == 422
+    assert sub_blocked.json()["detail"]["error"]["code"] == "MATRIX_VALIDATION_FAILED"
+
+
+def test_disagreement_note_enforcement_submit_and_hod_workflow(tmp_path):
+    client = _build_client(tmp_path)
+
+    # Attempting to override PO7/PO11 (seeded as AI=NA) without a note fails
+    missing_note = client.put(
+        "/api/v1/obe/co-po-mapping/courses/cs301-2026/cells",
+        json={"cells": [{"co_id": "CO1", "po_id": "PO7", "value": "1", "notes": ""}]},
+        headers=FACULTY_HEADERS,
+    )
+    assert missing_note.status_code == 400
+    assert missing_note.json()["detail"]["error"]["code"] == "DISAGREEMENT_NOTE_REQUIRED"
+
+    # Fixing PO7 and PO11 with notes clears PO_NO_CO validation flags
+    fixed = client.put(
+        "/api/v1/obe/co-po-mapping/courses/cs301-2026/cells",
+        json={
+            "cells": [
+                {
+                    "co_id": "CO1",
+                    "po_id": "PO7",
+                    "value": "1",
+                    "notes": "Low algorithmic energy complexity touches sustainability.",
+                },
+                {
+                    "co_id": "CO4",
+                    "po_id": "PO11",
+                    "value": "1",
+                    "notes": "Team graph-routing mini-project introduces basic milestone tracking.",
+                },
+            ]
+        },
+        headers=FACULTY_HEADERS,
+    )
+    assert fixed.status_code == 200
+    data = fixed.json()
+    assert data["validation"]["is_valid"] is True
+    assert data["cells"]["CO1::PO7"]["source"] == "edited"
+
+    # Coordinator submits Draft -> Submitted
+    submitted = client.post("/api/v1/obe/co-po-mapping/courses/cs301-2026/submit", headers=FACULTY_HEADERS)
+    assert submitted.status_code == 200
+    assert submitted.json()["status"] == "Submitted"
+
+    # Faculty cannot approve or return (403)
+    forbidden = client.post("/api/v1/obe/co-po-mapping/courses/cs301-2026/approve", headers=FACULTY_HEADERS)
+    assert forbidden.status_code == 403
+
+    # HoD returns with revision comment -> Draft
+    returned = client.post(
+        "/api/v1/obe/co-po-mapping/courses/cs301-2026/return",
+        json={"comment": "Please double-check CO5 alignment to PSO2."},
+        headers=HOD_HEADERS,
+    )
+    assert returned.status_code == 200
+    assert returned.json()["status"] == "Draft"
+    assert "PSO2" in returned.json()["hod_comment"]
+
+    # Coordinator re-submits, HoD approves -> Locked
+    assert client.post("/api/v1/obe/co-po-mapping/courses/cs301-2026/submit", headers=FACULTY_HEADERS).status_code == 200
+    locked = client.post("/api/v1/obe/co-po-mapping/courses/cs301-2026/approve", headers=HOD_HEADERS)
+    assert locked.status_code == 200
+    assert locked.json()["status"] == "Locked"
+    assert locked.json()["approved_at"] is not None
+
+    # Locked matrix rejects edits with 409
+    read_only = client.put(
+        "/api/v1/obe/co-po-mapping/courses/cs301-2026/cells",
+        json={"cells": [{"co_id": "CO1", "po_id": "PO1", "value": "3", "accept_ai": True}]},
+        headers=FACULTY_HEADERS,
+    )
+    assert read_only.status_code == 409
+    assert read_only.json()["detail"]["error"]["code"] == "MATRIX_READ_ONLY"
+
+
+def test_ai_suggest_and_exports(tmp_path):
+    client = _build_client(tmp_path)
+
+    suggested = client.post(
+        "/api/v1/obe/co-po-mapping/courses/cs301-2026/ai-suggest",
+        json={"overwrite_manual": True, "context_notes": "Emphasize algorithm engineering labs."},
+        headers=FACULTY_HEADERS,
+    )
+    assert suggested.status_code == 200
+    payload = suggested.json()
+    assert len(payload["cells"]) == 5 * 15
+    assert payload["cells"]["CO1::PO1"]["rationale"] != ""
+
+    xlsx_resp = client.get("/api/v1/obe/co-po-mapping/courses/cs301-2026/export?format=xlsx", headers=FACULTY_HEADERS)
+    assert xlsx_resp.status_code == 200
+    assert "spreadsheetml" in xlsx_resp.headers["content-type"]
+    assert xlsx_resp.content[:2] == b"PK"
+
+    md_resp = client.get("/api/v1/obe/co-po-mapping/courses/cs301-2026/export?format=md", headers=FACULTY_HEADERS)
+    assert md_resp.status_code == 200
+    assert "text/markdown" in md_resp.headers["content-type"]
+    assert b"| CO1 |" in md_resp.content
+
+
+def test_ee04_co_setting_doc_ids_context_notes_and_single_co_patch(tmp_path):
+    client = _build_client(tmp_path)
+
+    # Upload a syllabus doc first
+    up = client.post(
+        "/api/v1/obe/courses/cs301-2026/documents/upload",
+        files={"file": ("cs301_syllabus.txt", b"Unit 1: Asymptotic bounds\nUnit 2: AVL Trees and Graphs", "text/plain")},
+        headers=FACULTY_HEADERS,
+    )
+    assert up.status_code == 200
+    doc_id = up.json()["id"]
+
+    # Generate using guru-ui multi doc_ids + context_notes arrays
+    gen = client.post(
+        "/api/v1/obe/courses/cs301-2026/co-setting/generate",
+        json={
+            "doc_ids": [doc_id],
+            "context_notes": ["Focus CO4 on graph traversal performance"],
+        },
+        headers=FACULTY_HEADERS,
+    )
+    assert gen.status_code == 200
+    assert len(gen.json()["draft_options"]) >= 2
+
+    # Patch single CO inline (BagView / FactoryView)
+    patch = client.patch(
+        "/api/v1/obe/courses/cs301-2026/cos/CO1",
+        json={"statement": "Analyze recursive recurrence relations and Big-O bounds for linear and tree algorithms."},
+        headers=FACULTY_HEADERS,
+    )
+    assert patch.status_code == 200
+    patched = patch.json()
+    assert patched["co_code"] == "CO1"
+    assert "recurrence relations" in patched["statement"]
+    assert patched["bloom_target_level"] == "L4_ANALYZE"

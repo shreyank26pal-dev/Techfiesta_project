@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.event_bus import event_bus
-from app.core.models import CoreCourse, CoreEnrollment, CoreUser
+from app.core.models import CoreCourse, CoreEnrollment, CoreProgramOutcome, CoreUser
 from app.core.security import CurrentUser, get_current_user, require_role
 from app.shared.contracts import UserRole
 
@@ -47,6 +47,31 @@ def list_courses(
             "coordinator_id": c.coordinator_id,
         }
         for c in courses
+    ]
+
+
+@router.get("/programs/{program_id}/outcomes")
+def list_program_outcomes(
+    program_id: str,
+    db: Session = Depends(get_db),
+    _: CurrentUser = Depends(get_current_user),
+) -> list[dict]:
+    """List NBA/AICTE Program Outcomes (POs) and department PSOs."""
+    outcomes = (
+        db.query(CoreProgramOutcome)
+        .filter(CoreProgramOutcome.program_id == program_id)
+        .all()
+    )
+    return [
+        {
+            "id": o.id,
+            "program_id": o.program_id,
+            "code": o.code,
+            "po_type": o.po_type,
+            "title": o.title,
+            "description": o.description,
+        }
+        for o in outcomes
     ]
 
 

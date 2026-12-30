@@ -1,0 +1,44 @@
+# Team 2 Integration Bridge (SQL OBE Backend ↔ MongoDB Question Setting Service)
+
+**Your Service:** Question Generation, Alignment & Question Paper Setting (`MongoDB` + Python API on port `8001`)  
+**Team 1 Service:** Core Auth, POs/PSOs, `1.1 CO Setting`, `1.2 CO-PO Mapping`, Sorted Document Upload & Conversion (`SQLite/Postgres` on port `8000`)
+
+---
+
+## 1. Canonical IDs (Must Match Across Both Databases)
+Always store these exact IDs in your MongoDB documents:
+- `course_id`: `"course-cs301"`
+- `co_id`: `"co-cs301-co1"` .. `"co-cs301-co5"` (or fetch dynamically from `/cos`)
+- `co_code`: `"CO1"` .. `"CO5"`
+
+---
+
+## 2. Endpoints Team 2 Calls on Port `8000`
+
+*(In local dev, include headers `X-Demo-User-Id: user-coord`, `X-Demo-Role: FACULTY`, `X-Demo-Name: Coordinator`)*
+
+1. **Fetch Finalized Course Outcomes (`1.1`):**
+   ```http
+   GET http://127.0.0.1:8000/api/v1/obe/courses/course-cs301/cos
+   ```
+2. **Fetch CO–PO–PSO Mapping Matrix (`1.2`):**
+   ```http
+   GET http://127.0.0.1:8000/api/v1/obe/courses/course-cs301/mappings
+   ```
+3. **Fetch Documents Routed Directly to Assessment Alignment (`2.1`):**
+   ```http
+   GET http://127.0.0.1:8000/api/v1/obe/courses/course-cs301/documents?target_destination=2.1_ASSESSMENT_ALIGNMENT
+   ```
+4. **Read Parsed Text/Tables of a Routed Document:**
+   ```http
+   GET http://127.0.0.1:8000/api/v1/obe/documents/{doc_id}
+   ```
+5. **Convert Any Document to `json` / `md` / `pdf` / `xlsx`:**
+   ```http
+   POST http://127.0.0.1:8000/api/v1/obe/documents/{doc_id}/convert?target_format=json
+   ```
+
+---
+
+## 3. Frontend Proxy Already Configured
+`frontend/vite.config.ts` already routes `/api/v1/qp/*` → `http://127.0.0.1:8001` so Team 2's MongoDB endpoints appear inside the same React UI without CORS issues.

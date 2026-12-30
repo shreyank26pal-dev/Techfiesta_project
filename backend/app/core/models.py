@@ -53,6 +53,12 @@ class CoreCourse(Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     semester: Mapped[int] = mapped_column(default=3)
     academic_year: Mapped[str] = mapped_column(String(32), default="2026-27")
+    version: Mapped[str] = mapped_column(String(32), default="v1.0")
+    department_name: Mapped[str] = mapped_column(String(160), default="Computer Engineering")
+    coordinator_name: Mapped[str] = mapped_column(String(160), default="Dr. Ananya Kulkarni")
+    mapping_status: Mapped[str] = mapped_column(String(32), default="Draft")
+    approved_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    hod_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     coordinator_id: Mapped[str | None] = mapped_column(ForeignKey("core_users.id"), nullable=True)
     prerequisite_course_ids: Mapped[list] = mapped_column(JSON, default=list)
 

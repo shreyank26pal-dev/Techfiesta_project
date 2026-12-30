@@ -9,3 +9,10 @@ networkx==3.4.2
 httpx==0.28.1
 pytest==9.1.1
 python-dotenv==1.0.1
+python-multipart==0.0.9
+pymupdf==1.28.2
+pandas==2.3.3
+openpyxl==3.1.5
+reportlab==5.0.1
+scikit-learn==1.7.2
+rapidocr-onnxruntime==1.4.4

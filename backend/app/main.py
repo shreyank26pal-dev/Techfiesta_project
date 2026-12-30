@@ -3,6 +3,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 
 from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine
@@ -12,6 +13,8 @@ from app.modules.ee01_learning.adaptive_engine import on_intervention_assigned
 from app.modules.ee01_learning.mastery_engine import on_assessment_processed
 from app.modules.ee01_learning.router import router as ee01_router
 from app.modules.ee01_learning.seed_cs301 import seed_golden_ee01
+from app.modules.ee04_obe.router import router as ee04_router
+from app.modules.ee04_obe.seed_obe import seed_golden_obe
 
 
 def register_event_handlers() -> None:
@@ -27,6 +30,7 @@ async def lifespan(_: FastAPI):
     db = SessionLocal()
     try:
         seed_golden_ee01(db)
+        seed_golden_obe(db)
     finally:
         db.close()
     yield
@@ -46,11 +50,16 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(core_router, prefix=settings.api_prefix)
+    app.include_router(ee04_router, prefix=settings.api_prefix)
     app.include_router(ee01_router, prefix=settings.api_prefix)
 
+    @app.get("/", include_in_schema=False)
+    def root_redirect():
+        return RedirectResponse(url="/docs")
+
     @app.get("/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "module": "ee01_learning"}
+    def health() -> dict[str, object]:
+        return {"status": "ok", "modules": ["core", "ee04_obe", "ee01_learning"]}
 
     return app
 
