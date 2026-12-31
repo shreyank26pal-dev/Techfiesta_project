@@ -381,7 +381,7 @@ export default function ContextBoard({
         title: "",
         body: "",
         colSpan: 2,
-        rowSpan: Math.max(2, Math.ceil((140 + card.items.length * 92) / ROW_H)),
+        rowSpan: Math.max(1, Math.ceil((102 + card.items.length * 68) / ROW_H)),
       };
     }
     return {
@@ -492,7 +492,7 @@ export default function ContextBoard({
                 setSavedModalFor(card.id);
               }}
             >
-              {savedLoading ? "…" : "Saved"}
+              {savedLoading ? "…" : "+ Saved"}
             </button>
           </div>
         </header>
@@ -671,7 +671,7 @@ export default function ContextBoard({
             type="button"
             ref={fabButtonRef}
             className={`${styles.fabButton}${fabMenuOpen ? ` ${styles.fabButtonOpen}` : ""}`}
-            aria-label="Add files or context"
+            aria-label="Add context"
             aria-expanded={fabMenuOpen}
             onClick={() => {
               setCursorMenu(null);
@@ -679,6 +679,7 @@ export default function ContextBoard({
             }}
           >
             <PlusIcon />
+            <span>Add context</span>
           </button>
           {fabMenuOpen && (
             <div className={styles.fabMenu}>

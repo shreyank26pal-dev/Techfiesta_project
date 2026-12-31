@@ -159,6 +159,18 @@ export function updateSingleCourseOutcome(
   );
 }
 
+export function deleteCourseOutcome(
+  courseId: string,
+  coIdOrCode: string
+): Promise<{ deleted: boolean; id: string; co_code: string }> {
+  return apiFetch<{ deleted: boolean; id: string; co_code: string }>(
+    `/obe/courses/${courseId}/cos/${encodeURIComponent(coIdOrCode)}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
 export function upsertCourseOutcomes(
   courseId: string,
   outcomes: Array<{
@@ -215,6 +227,49 @@ export function diagnoseCoDrafts(
 ): Promise<CoDiagnoseResponse> {
   return apiFetch<CoDiagnoseResponse>(
     `/obe/courses/${courseId}/co-setting/diagnose`,
+    {
+      method: "POST",
+      body: JSON.stringify({ outcomes }),
+    }
+  );
+}
+
+export interface CoSystemOneRegion {
+  criterion_id: string;
+  criterion_name: string;
+  probability: number;
+  criterion_score: number;
+  severity: "warning" | "error";
+  reason: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface CoSystemOneOutcome {
+  co_code: string;
+  statement: string;
+  score: number;
+  criteria: Record<string, number | null>;
+  flagged_criteria: string[];
+  flagged_regions: CoSystemOneRegion[];
+  annotated_statement: string;
+}
+
+export interface CoSystemOneAnalyzeResponse {
+  course_id: string;
+  model: string;
+  threshold: number;
+  region_threshold: number;
+  outcomes: CoSystemOneOutcome[];
+}
+
+export function analyzeCoDrafts(
+  courseId: string,
+  outcomes: Array<{ co_code: string; statement: string }>
+): Promise<CoSystemOneAnalyzeResponse> {
+  return apiFetch<CoSystemOneAnalyzeResponse>(
+    `/obe/courses/${courseId}/co-setting/analyze`,
     {
       method: "POST",
       body: JSON.stringify({ outcomes }),

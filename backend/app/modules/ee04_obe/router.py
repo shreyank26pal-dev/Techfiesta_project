@@ -1,5 +1,6 @@
 """FastAPI router for EE04 OBE scaffolding, sorted document uploads, and conversion."""
 
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
@@ -25,7 +26,15 @@ from app.modules.ee04_obe.co_setting_engine import (
     refine_co_setting_session,
     terminate_and_commit_session,
 )
-from app.modules.ee04_obe.models import ObeCoDraftSession, ObeCoPoMapping, ObeCourseOutcome, ObeDocument
+from app.modules.ee04_obe.models import (
+    ObeCoDraftSession,
+    ObeCoPoMapping,
+    ObeCourseOutcome,
+    ObeCqiActionPlan,
+    ObeDocument,
+    ObeLessonPlan,
+    ObeQuestionCoMapping,
+)
 from app.modules.ee04_obe.schemas import (
     CoDiagnoseRequest,
     CoPoMappingCellDTO,
@@ -35,6 +44,7 @@ from app.modules.ee04_obe.schemas import (
     CoSettingSessionResponse,
     CoSettingTerminateRequest,
     CoSingleUpdateRequest,
+    CoSystemOneAnalyzeResponse,
     CourseMatrixRecordDTO,
     CourseOutcomeDTO,
     CourseOutcomesUpsertRequest,
@@ -47,6 +57,7 @@ from app.modules.ee04_obe.schemas import (
     MatrixReturnRequest,
     RawConvertRequest,
 )
+from app.modules.ee04_obe.system_one_analyzer import analyze_course_outcomes_system_one
 from app.shared.contracts import UserRole
 from app.shared.doc_converter import (
     SUPPORTED_OUTPUT_FORMATS,
@@ -451,6 +462,49 @@ def diagnose_co_drafts(
     }
 
 
+@router.post("/courses/{course_id}/co-setting/analyze", response_model=CoSystemOneAnalyzeResponse)
+async def analyze_co_drafts_system_one(
+    course_id: str,
+    payload: CoDiagnoseRequest,
+    db: Session = Depends(get_db),
+    _: CurrentUser = Depends(get_current_user),
+) -> CoSystemOneAnalyzeResponse:
+    """Analyze selected COs using NVIDIA System One (ported from root analyze.py) and persist for saved COs."""
+    result = await analyze_course_outcomes_system_one(
+        course_id=course_id,
+        outcomes=[(o.co_code, o.statement) for o in payload.outcomes],
+    )
+    analyzed_at = datetime.now(timezone.utc).isoformat()
+    existing_rows = (
+        db.query(ObeCourseOutcome)
+        .filter(ObeCourseOutcome.course_id == course_id)
+        .all()
+    )
+    by_code = {r.co_code.upper(): r for r in existing_rows}
+    updated = False
+    for item in result.get("outcomes", []):
+        row = by_code.get(item["co_code"].upper())
+        if not row:
+            continue
+        feedback = dict(row.quality_feedback or {})
+        feedback["system_one"] = {
+            "score": item["score"],
+            "criteria": item["criteria"],
+            "flagged_criteria": item["flagged_criteria"],
+            "flagged_regions": item["flagged_regions"],
+            "annotated_statement": item["annotated_statement"],
+            "model": result["model"],
+            "analyzed_at": analyzed_at,
+            "statement": item["statement"],
+        }
+        row.quality_feedback = feedback
+        row.quality_score = round(item["score"] / 100.0, 4)
+        updated = True
+    if updated:
+        db.commit()
+    return CoSystemOneAnalyzeResponse.model_validate(result)
+
+
 @router.post("/courses/{course_id}/co-setting/generate", response_model=CoSettingSessionResponse)
 def generate_co_options(
     course_id: str,
@@ -568,14 +622,21 @@ def update_single_course_outcome(
             detail={"error": {"code": "CO_NOT_FOUND", "message": f"CO '{co_id}' not found in '{course_id}'.", "details": {}}},
         )
 
-    diag = analyze_co_statement(row.co_code, payload.statement.strip())
-    row.statement = payload.statement.strip()
+    new_statement = payload.statement.strip()
+    statement_changed = new_statement != row.statement.strip()
+    diag = analyze_co_statement(row.co_code, new_statement)
+    row.statement = new_statement
     if payload.bloom_target_level:
         row.bloom_target_level = payload.bloom_target_level
     elif diag.get("bloom_level"):
         row.bloom_target_level = diag["bloom_level"]
-    row.quality_score = diag.get("quality_score", row.quality_score)
-    row.quality_feedback = diag
+    existing_feedback = dict(row.quality_feedback or {})
+    if statement_changed:
+        # Clear stale System One analysis when the CO wording changes.
+        row.quality_score = diag.get("quality_score", row.quality_score)
+        row.quality_feedback = diag
+    else:
+        row.quality_feedback = existing_feedback
     db.commit()
     db.refresh(row)
     return CourseOutcomeDTO(
@@ -588,6 +649,39 @@ def update_single_course_outcome(
         older_attainment_pct=row.older_attainment_pct,
         status=row.status,  # type: ignore[arg-type]
     )
+
+
+@router.delete("/courses/{course_id}/cos/{co_id}")
+def delete_single_course_outcome(
+    course_id: str,
+    co_id: str,
+    db: Session = Depends(get_db),
+    _: CurrentUser = Depends(require_role([UserRole.FACULTY, UserRole.ADMIN, UserRole.HOD])),
+) -> dict:
+    """Delete a saved Course Outcome and any dependent CO mappings."""
+    row = (
+        db.query(ObeCourseOutcome)
+        .filter(
+            ObeCourseOutcome.course_id == course_id,
+            (ObeCourseOutcome.id == co_id) | (ObeCourseOutcome.co_code == co_id.upper()),
+        )
+        .first()
+    )
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "CO_NOT_FOUND", "message": f"CO '{co_id}' not found in '{course_id}'.", "details": {}}},
+        )
+
+    db.query(ObeCoPoMapping).filter(ObeCoPoMapping.co_id == row.id).delete(synchronize_session=False)
+    db.query(ObeLessonPlan).filter(ObeLessonPlan.co_id == row.id).delete(synchronize_session=False)
+    db.query(ObeQuestionCoMapping).filter(ObeQuestionCoMapping.co_id == row.id).delete(synchronize_session=False)
+    db.query(ObeCqiActionPlan).filter(ObeCqiActionPlan.co_id == row.id).delete(synchronize_session=False)
+    deleted_id = row.id
+    deleted_code = row.co_code
+    db.delete(row)
+    db.commit()
+    return {"deleted": True, "id": deleted_id, "co_code": deleted_code}
 
 
 @router.get("/co-po-mapping/courses", response_model=list[CourseMatrixRecordDTO])

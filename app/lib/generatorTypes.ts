@@ -1,7 +1,7 @@
 import type {
   ApiCourseOutcome,
-  CoDiagnoseResponse,
   CoSettingOption,
+  CoSystemOneAnalyzeResponse,
   ModelRoutingTelemetry,
 } from "./obeApi";
 
@@ -20,7 +20,7 @@ export interface SaveItem {
 }
 
 export type GeneratorResult =
-  | { kind: "analyze"; diagnostics: CoDiagnoseResponse }
+  | { kind: "analyze"; analysis: CoSystemOneAnalyzeResponse }
   | {
       kind: "options";
       mode: "improve" | "generate";

@@ -7,12 +7,14 @@ import ContextBoard, {
 } from "./ContextBoard";
 import GeneratorWorkbench from "./GeneratorWorkbench";
 import {
-  diagnoseCoDrafts,
+  analyzeCoDrafts,
   fetchCourseOutcomes,
   generateCoSettingSession,
   uploadObeDocument,
   upsertCourseOutcomes,
   type ApiCourseOutcome,
+  type CoSystemOneOutcome,
+  type CoSystemOneRegion,
 } from "../lib/obeApi";
 import type {
   DraftOutcomeInput,
@@ -77,6 +79,15 @@ export default function GeneratorView({
   }, [refreshSaved]);
 
   const draftCard = cards.find((card) => card.kind === "draft");
+  const selectedCoCodes = useMemo(() => {
+    const set = new Set<string>();
+    if (draftCard && draftCard.kind === "draft") {
+      for (const item of draftCard.items) {
+        if (item.co_code) set.add(item.co_code.toLowerCase());
+      }
+    }
+    return set;
+  }, [draftCard]);
   const draftCOs = useMemo<DraftOutcomeInput[]>(() => {
     if (!draftCard || draftCard.kind !== "draft") return [];
     const items = draftCard.items.filter(
@@ -263,8 +274,8 @@ export default function GeneratorView({
         if (input.length === 0) {
           throw new Error("Add COs to Selected COs on the board to analyze.");
         }
-        const diagnostics = await diagnoseCoDrafts(courseId, input);
-        setResult({ kind: "analyze", diagnostics });
+        const analysis = await analyzeCoDrafts(courseId, input);
+        setResult({ kind: "analyze", analysis });
         return;
       }
 
@@ -422,6 +433,161 @@ export default function GeneratorView({
     }
   };
 
+  const handleAddToSelected = (outcome: { co_code: string; statement: string }) => {
+    const target = cards.find((card) => card.kind === "draft");
+    if (!target) {
+      setCards((prev) => [
+        ...prev,
+        {
+          id: BASE_CARD_ID,
+          kind: "draft",
+          items: [
+            {
+              id: makeId("draft"),
+              text: outcome.statement,
+              co_code: outcome.co_code,
+              locked: true,
+            },
+          ],
+        },
+      ]);
+      setNotice(`Added ${outcome.co_code} to selected COs.`);
+      return;
+    }
+    handleLoadSaved(target.id, [outcome]);
+    setNotice(`Added ${outcome.co_code} to selected COs.`);
+  };
+
+  const handleSaveAnalyzed = async (outcome: CoSystemOneOutcome) => {
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const existing = savedOutcomes.find(
+        (row) => row.co_code.toLowerCase() === outcome.co_code.toLowerCase()
+      );
+      const merged = new Map(
+        savedOutcomes.map((row) => [
+          row.co_code,
+          {
+            id: row.id,
+            co_code: row.co_code,
+            statement: row.statement,
+            bloom_target_level: row.bloom_target_level,
+            quality_score: row.quality_score,
+            quality_feedback: row.quality_feedback,
+            older_attainment_pct: row.older_attainment_pct,
+            status: row.status ?? "APPROVED",
+          },
+        ])
+      );
+      merged.set(outcome.co_code, {
+        id: existing?.id ?? undefined,
+        co_code: outcome.co_code,
+        statement: outcome.statement,
+        bloom_target_level: existing?.bloom_target_level ?? "L3_APPLY",
+        quality_score: Number((outcome.score / 100).toFixed(4)),
+        quality_feedback: {
+          ...(existing?.quality_feedback ?? {}),
+          system_one: {
+            score: outcome.score,
+            criteria: outcome.criteria,
+            flagged_criteria: outcome.flagged_criteria,
+            flagged_regions: outcome.flagged_regions,
+            annotated_statement: outcome.annotated_statement,
+            statement: outcome.statement,
+            analyzed_at: new Date().toISOString(),
+          },
+        },
+        older_attainment_pct: existing?.older_attainment_pct,
+        status: existing?.status ?? "APPROVED",
+      });
+      const payload = sortByCoNumber(Array.from(merged.values()));
+      const saved = await upsertCourseOutcomes(courseId, payload);
+      setSavedOutcomes(sortByCoNumber(saved));
+      setNotice(`Saved ${outcome.co_code} to saved COs.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Save failed.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleIgnoreRegion = (coCode: string, region: CoSystemOneRegion) => {
+    if (!result || result.kind !== "analyze") return;
+    const currentOutcome = result.analysis.outcomes.find(
+      (outcome) => outcome.co_code === coCode
+    );
+    if (!currentOutcome) return;
+
+    const nextRegions = currentOutcome.flagged_regions.filter(
+      (r) =>
+        !(
+          r.criterion_id === region.criterion_id &&
+          r.start === region.start &&
+          r.end === region.end
+        )
+    );
+    const stillFlagged = new Set(nextRegions.map((r) => r.criterion_id));
+    const nextFlaggedCriteria = currentOutcome.flagged_criteria.filter(
+      (cid) => cid !== region.criterion_id || stillFlagged.has(cid)
+    );
+    const updatedOutcome: CoSystemOneOutcome = {
+      ...currentOutcome,
+      flagged_regions: nextRegions,
+      flagged_criteria: nextFlaggedCriteria,
+    };
+
+    setResult({
+      kind: "analyze",
+      analysis: {
+        ...result.analysis,
+        outcomes: result.analysis.outcomes.map((outcome) =>
+          outcome.co_code === coCode ? updatedOutcome : outcome
+        ),
+      },
+    });
+
+    const existing = savedOutcomes.find(
+      (row) => row.co_code.toLowerCase() === coCode.toLowerCase()
+    );
+    if (existing) {
+      const nextFeedback = {
+        ...(existing.quality_feedback ?? {}),
+        system_one: {
+          ...((existing.quality_feedback?.system_one as Record<string, unknown>) ?? {}),
+          score: updatedOutcome.score,
+          criteria: updatedOutcome.criteria,
+          flagged_criteria: updatedOutcome.flagged_criteria,
+          flagged_regions: updatedOutcome.flagged_regions,
+          annotated_statement: updatedOutcome.annotated_statement,
+          statement: updatedOutcome.statement,
+        },
+      };
+      setSavedOutcomes((prev) =>
+        prev.map((row) =>
+          row.co_code.toLowerCase() === coCode.toLowerCase()
+            ? { ...row, quality_feedback: nextFeedback }
+            : row
+        )
+      );
+      void upsertCourseOutcomes(courseId, [
+        {
+          id: existing.id,
+          co_code: existing.co_code,
+          statement: existing.statement,
+          bloom_target_level: existing.bloom_target_level,
+          quality_score: existing.quality_score,
+          quality_feedback: nextFeedback,
+          older_attainment_pct: existing.older_attainment_pct,
+          status: existing.status,
+        },
+      ]).catch(() => {
+        // local state already updated
+      });
+    }
+  };
+
   return (
     <div className={styles.wrapper}>
       {offline && (
@@ -465,7 +631,11 @@ export default function GeneratorView({
           saving={saving}
           error={error}
           notice={notice}
+          selectedCoCodes={selectedCoCodes}
           onSave={handleSave}
+          onSaveAnalyzed={handleSaveAnalyzed}
+          onAddToSelected={handleAddToSelected}
+          onIgnoreRegion={handleIgnoreRegion}
         />
       </div>
     </div>

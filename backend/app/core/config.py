@@ -1,7 +1,11 @@
 """Application configuration settings for AcadIQ."""
 
 from functools import lru_cache
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_REPO_ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
+_BACKEND_ENV = Path(__file__).resolve().parents[2] / ".env"
 
 
 class Settings(BaseSettings):
@@ -22,9 +26,20 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     llm_timeout_s: float = 25.0
     demo_cache_mode: bool = True
+    # NVIDIA System One CO analyzer (mirrors root analyze.py)
+    nvidia_api_key: str = ""
+    decision_api_url: str = "https://integrate.api.nvidia.com/v1/systemone"
+    decision_model: str = "nvidia/nemotron-3.5-decision-8b"
+    decision_threshold: float = 0.5
+    region_threshold: float = 0.5
+    context_prompt: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000"
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(str(_REPO_ROOT_ENV), str(_BACKEND_ENV)),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
 
 @lru_cache

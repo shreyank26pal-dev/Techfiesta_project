@@ -100,6 +100,36 @@ class CoDiagnoseRequest(BaseModel):
     outcomes: list[CoDraftInputItem]
 
 
+class CoSystemOneRegionDTO(BaseModel):
+    criterion_id: str
+    criterion_name: str
+    probability: float
+    criterion_score: float = 0.0
+    severity: Literal["warning", "error"] = "error"
+    reason: str = ""
+    start: int
+    end: int
+    text: str
+
+
+class CoSystemOneOutcomeDTO(BaseModel):
+    co_code: str
+    statement: str
+    score: int = Field(..., ge=0, le=100)
+    criteria: dict[str, float | None] = Field(default_factory=dict)
+    flagged_criteria: list[str] = Field(default_factory=list)
+    flagged_regions: list[CoSystemOneRegionDTO] = Field(default_factory=list)
+    annotated_statement: str = ""
+
+
+class CoSystemOneAnalyzeResponse(BaseModel):
+    course_id: str
+    model: str
+    threshold: float
+    region_threshold: float
+    outcomes: list[CoSystemOneOutcomeDTO] = Field(default_factory=list)
+
+
 class CoSettingGenerateRequest(BaseModel):
     syllabus_text: str = ""
     syllabus_doc_id: str | None = None

@@ -1,23 +1,23 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { generatedOutcomes } from "../data/outcomes";
 import {
+  deleteCourseOutcome,
   exportCosDocument,
   fetchCourseOutcomes,
   updateSingleCourseOutcome,
   upsertCourseOutcomes,
   type ApiCourseOutcome,
+  type CoSystemOneRegion,
 } from "../lib/obeApi";
 import {
   BLOOM_LEVELS,
   bloomTier,
   coNumber,
   formatBloom,
-  formatQuality,
   normalizeBloomLevel,
-  qualityPct,
   sortByCoNumber,
 } from "../lib/outcomeFormat";
 import styles from "./SavedOutcomesView.module.css";
@@ -28,29 +28,216 @@ export interface SavedOutcomesViewProps {
   onOpenGenerator: () => void;
 }
 
-const SAMPLE_OUTCOMES: ApiCourseOutcome[] = generatedOutcomes.map((item, index) => ({
-  id: item.id,
-  co_code: item.co_code ?? `CO${index + 1}`,
-  statement: item.statement,
-  bloom_target_level: normalizeBloomLevel(item.bloom_target_level),
-  quality_score: item.quality_score ?? 0.82,
-  status: "APPROVED",
-  quality_feedback: {},
-}));
+interface SavedSystemOneAnalysis {
+  score: number;
+  flagged_regions: CoSystemOneRegion[];
+}
+
+interface TooltipState {
+  coKey: string;
+  region: CoSystemOneRegion;
+  x: number;
+  y: number;
+  placement: "top" | "bottom";
+}
+
+function stripExamples(reason: string): string {
+  return reason
+    .replace(/\s*\(e\.g\.[^)]*\)/gi, "")
+    .replace(/,?\s*e\.g\.[^.;—]*(?=[.;—]|$)/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([.,;])/g, "$1")
+    .trim();
+}
+
+const SAMPLE_OUTCOMES: ApiCourseOutcome[] = generatedOutcomes.map(
+  (item, index) => ({
+    id: item.id,
+    co_code: item.co_code ?? `CO${index + 1}`,
+    statement: item.statement,
+    bloom_target_level: normalizeBloomLevel(item.bloom_target_level),
+    quality_score: item.quality_score ?? 0.82,
+    status: "APPROVED",
+    quality_feedback: {},
+  })
+);
+
+const EXPORT_OPTIONS: Array<{
+  format: "md" | "xlsx" | "pdf";
+  label: string;
+  ext: string;
+}> = [
+  { format: "md", label: "Markdown", ext: ".md" },
+  { format: "xlsx", label: "Excel", ext: ".xlsx" },
+  { format: "pdf", label: "PDF", ext: ".pdf" },
+];
 
 function outcomeKey(outcome: ApiCourseOutcome): string {
   return outcome.id || outcome.co_code;
 }
 
-// Module-level so impure Date.now() is not called during component render.
 function makeTempStamp(): string {
   return Date.now().toString(36);
+}
+
+function extractSystemOne(
+  feedback?: Record<string, unknown>
+): SavedSystemOneAnalysis | null {
+  const raw = feedback?.system_one;
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.score !== "number" || Number.isNaN(obj.score)) return null;
+  const regions = Array.isArray(obj.flagged_regions)
+    ? (obj.flagged_regions as CoSystemOneRegion[])
+    : [];
+  return {
+    score: Math.round(Math.max(0, Math.min(100, obj.score))),
+    flagged_regions: regions,
+  };
+}
+
+function bloomClassFor(level: string): string {
+  switch (bloomTier(level)) {
+    case 1:
+      return styles.bloomL1;
+    case 2:
+      return styles.bloomL2;
+    case 3:
+      return styles.bloomL3;
+    case 4:
+      return styles.bloomL4;
+    case 5:
+      return styles.bloomL5;
+    case 6:
+      return styles.bloomL6;
+    default:
+      return styles.bloomL3;
+  }
+}
+
+function PenIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 6h18" />
+      <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+    </svg>
+  );
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg
+      width="13"
+      height="13"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+function HighlightedStatement({
+  coKey,
+  statement,
+  regions,
+  onShowTooltip,
+  onHideTooltip,
+}: {
+  coKey: string;
+  statement: string;
+  regions: CoSystemOneRegion[];
+  onShowTooltip: (coKey: string, region: CoSystemOneRegion, el: HTMLElement) => void;
+  onHideTooltip: () => void;
+}) {
+  const validRegions = [...regions]
+    .filter(
+      (r) =>
+        r.start >= 0 &&
+        r.end > r.start &&
+        r.end <= statement.length &&
+        (r.criterion_score ?? r.probability) > 0.2
+    )
+    .sort((a, b) => a.start - b.start);
+
+  if (validRegions.length === 0) {
+    return <p className={styles.statement}>{statement}</p>;
+  }
+
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+
+  validRegions.forEach((region, index) => {
+    if (region.start < cursor) return;
+    if (region.start > cursor) {
+      parts.push(statement.slice(cursor, region.start));
+    }
+    const errScore = region.criterion_score ?? region.probability;
+    const isError = errScore > 0.5;
+    parts.push(
+      <mark
+        key={`${region.criterion_id}-${region.start}-${index}`}
+        tabIndex={0}
+        className={`${styles.highlightMark} ${
+          isError ? styles.highlightError : styles.highlightWarning
+        }`}
+        onMouseEnter={(event) => onShowTooltip(coKey, region, event.currentTarget)}
+        onMouseLeave={onHideTooltip}
+        onFocus={(event) => onShowTooltip(coKey, region, event.currentTarget)}
+        onBlur={onHideTooltip}
+      >
+        {statement.slice(region.start, region.end)}
+      </mark>
+    );
+    cursor = region.end;
+  });
+
+  if (cursor < statement.length) {
+    parts.push(statement.slice(cursor));
+  }
+
+  return <p className={styles.statement}>{parts}</p>;
 }
 
 export default function SavedOutcomesView({
   courseId,
   offline,
-  onOpenGenerator,
 }: SavedOutcomesViewProps) {
   const [outcomes, setOutcomes] = useState<ApiCourseOutcome[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,6 +249,9 @@ export default function SavedOutcomesView({
   const [editBloom, setEditBloom] = useState("L3_APPLY");
   const [savingId, setSavingId] = useState<string | null>(null);
 
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
   const [rearranging, setRearranging] = useState(false);
   const [reordering, setReordering] = useState(false);
 
@@ -70,8 +260,30 @@ export default function SavedOutcomesView({
   const [newBloom, setNewBloom] = useState("L3_APPLY");
   const [adding, setAdding] = useState(false);
 
-  const [exportFormat, setExportFormat] = useState<"md" | "xlsx" | "pdf">("md");
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportAnchorRef = useRef<HTMLDivElement>(null);
+
+  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+  const hideTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (confirmDeleteId === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !deletingId) setConfirmDeleteId(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [confirmDeleteId, deletingId]);
 
   const loadOutcomes = useCallback(async () => {
     setLoading(true);
@@ -94,29 +306,132 @@ export default function SavedOutcomesView({
     })();
   }, [loadOutcomes]);
 
-  const stats = useMemo(() => {
-    if (outcomes.length === 0) {
-      return { avgQuality: null as number | null, bloomSpan: "—", flat: false };
-    }
-    const avg =
-      outcomes.reduce((sum, outcome) => sum + (outcome.quality_score ?? 0), 0) /
-      outcomes.length;
-    const tiers = outcomes.map((outcome) => bloomTier(outcome.bloom_target_level));
-    const min = Math.min(...tiers);
-    const max = Math.max(...tiers);
-    const flat =
-      tiers.length > 1 &&
-      (tiers[tiers.length - 1] <= tiers[0] ||
-        tiers.some((tier, index) => index > 0 && tier < tiers[index - 1] - 1));
-    return {
-      avgQuality: avg,
-      bloomSpan: min === max ? `L${min}` : `L${min} → L${max}`,
-      flat,
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (
+        exportAnchorRef.current &&
+        !exportAnchorRef.current.contains(event.target as Node)
+      ) {
+        setExportMenuOpen(false);
+      }
     };
-  }, [outcomes]);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExportMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [exportMenuOpen]);
+
+  const cancelHideTooltip = () => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+  };
+
+  const scheduleHideTooltip = () => {
+    cancelHideTooltip();
+    hideTimerRef.current = window.setTimeout(() => {
+      setTooltip(null);
+      hideTimerRef.current = null;
+    }, 150);
+  };
+
+  const showTooltip = (
+    coKey: string,
+    region: CoSystemOneRegion,
+    el: HTMLElement
+  ) => {
+    cancelHideTooltip();
+    const rect = el.getBoundingClientRect();
+    const tooltipWidth = 260;
+    const rawX = rect.left + rect.width / 2;
+    const clampedX = Math.max(
+      tooltipWidth / 2 + 12,
+      Math.min(window.innerWidth - tooltipWidth / 2 - 12, rawX)
+    );
+    const placeBelow = rect.top < 120;
+    setTooltip({
+      coKey,
+      region,
+      x: clampedX,
+      y: placeBelow ? rect.bottom + 8 : rect.top - 8,
+      placement: placeBelow ? "bottom" : "top",
+    });
+  };
+
+  const handleIgnoreRegion = async (
+    coKey: string,
+    region: CoSystemOneRegion
+  ) => {
+    const target = outcomes.find((row) => outcomeKey(row) === coKey);
+    if (!target) return;
+    const existingSys =
+      (target.quality_feedback?.system_one as Record<string, unknown>) ?? null;
+    if (!existingSys) return;
+    const currentRegions = Array.isArray(existingSys.flagged_regions)
+      ? (existingSys.flagged_regions as CoSystemOneRegion[])
+      : [];
+    const nextRegions = currentRegions.filter(
+      (r) =>
+        !(
+          r.criterion_id === region.criterion_id &&
+          r.start === region.start &&
+          r.end === region.end
+        )
+    );
+    const stillFlagged = new Set(nextRegions.map((r) => r.criterion_id));
+    const currentFlagged = Array.isArray(existingSys.flagged_criteria)
+      ? (existingSys.flagged_criteria as string[])
+      : [];
+    const nextFlagged = currentFlagged.filter(
+      (cid) => cid !== region.criterion_id || stillFlagged.has(cid)
+    );
+    const nextFeedback = {
+      ...(target.quality_feedback ?? {}),
+      system_one: {
+        ...existingSys,
+        flagged_regions: nextRegions,
+        flagged_criteria: nextFlagged,
+      },
+    };
+    setOutcomes((prev) =>
+      prev.map((row) =>
+        outcomeKey(row) === coKey
+          ? { ...row, quality_feedback: nextFeedback }
+          : row
+      )
+    );
+    if (!usingSample) {
+      try {
+        await upsertCourseOutcomes(courseId, [
+          {
+            id: target.id,
+            co_code: target.co_code,
+            statement: target.statement,
+            bloom_target_level: target.bloom_target_level,
+            quality_score: target.quality_score,
+            quality_feedback: nextFeedback,
+            older_attainment_pct: target.older_attainment_pct,
+            status: target.status,
+          },
+        ]);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Could not update analysis."
+        );
+      }
+    }
+  };
 
   const startEdit = (outcome: ApiCourseOutcome) => {
     setError(null);
+    setConfirmDeleteId(null);
     setEditingId(outcomeKey(outcome));
     setEditText(outcome.statement);
     setEditBloom(normalizeBloomLevel(outcome.bloom_target_level));
@@ -163,6 +478,24 @@ export default function SavedOutcomesView({
     }
   };
 
+  const confirmDelete = async (outcome: ApiCourseOutcome) => {
+    const key = outcomeKey(outcome);
+    setDeletingId(key);
+    setError(null);
+    try {
+      await deleteCourseOutcome(courseId, key);
+      setOutcomes((prev) => prev.filter((row) => outcomeKey(row) !== key));
+      setConfirmDeleteId(null);
+      setEditingId((current) => (current === key ? null : current));
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not delete outcome."
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const moveOutcome = async (index: number, direction: -1 | 1) => {
     if (reordering) return;
     const target = index + direction;
@@ -181,8 +514,6 @@ export default function SavedOutcomesView({
     setReordering(true);
     setError(null);
     try {
-      // Phase 1: detach rows from their old co_codes with unique temporary
-      // codes (<= 16 chars) while preserving each row's id and data.
       const stamp = makeTempStamp();
       const detached = next.map((row, position) => ({
         id: row.id ?? null,
@@ -195,7 +526,6 @@ export default function SavedOutcomesView({
         status: row.status,
       }));
       await upsertCourseOutcomes(courseId, detached);
-      // Phase 2: assign the final sequential co_codes in the new order.
       const saved = await upsertCourseOutcomes(
         courseId,
         next.map((row, position) => ({
@@ -258,8 +588,9 @@ export default function SavedOutcomesView({
     }
   };
 
-  const handleExport = async () => {
+  const handleExport = async (format: "md" | "xlsx" | "pdf") => {
     if (outcomes.length === 0) return;
+    setExportMenuOpen(false);
     setExporting(true);
     setError(null);
     try {
@@ -270,12 +601,12 @@ export default function SavedOutcomesView({
           statement: outcome.statement,
           bloom: outcome.bloom_target_level,
         })),
-        exportFormat
+        format
       );
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `${courseId}_course_outcomes.${exportFormat}`;
+      anchor.download = `${courseId}_course_outcomes.${format}`;
       anchor.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -330,56 +661,44 @@ export default function SavedOutcomesView({
             <strong>{outcomes.length}</strong> outcome
             {outcomes.length === 1 ? "" : "s"}
           </span>
-          <span className={styles.statChip}>
-            Avg quality{" "}
-            <strong>{formatQuality(stats.avgQuality)}</strong>
-          </span>
-          <span className={styles.statChip}>
-            Bloom <strong>{stats.bloomSpan}</strong>
-          </span>
-          {stats.flat && (
-            <span className={styles.statWarn}>
-              Bloom progression looks flat or drops
-            </span>
-          )}
         </div>
 
         <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            onClick={onOpenGenerator}
-          >
-            Open generator
-          </button>
-          <div className={styles.exportGroup}>
-            <select
-              className={styles.formatSelect}
-              aria-label="Export format"
-              value={exportFormat}
-              onChange={(event) =>
-                setExportFormat(event.target.value as "md" | "xlsx" | "pdf")
-              }
-              disabled={outcomes.length === 0 || exporting}
-            >
-              <option value="md">Markdown</option>
-              <option value="xlsx">Excel</option>
-              <option value="pdf">PDF</option>
-            </select>
+          <div className={styles.exportAnchor} ref={exportAnchorRef}>
             <button
               type="button"
               className={styles.secondaryButton}
-              onClick={() => void handleExport()}
+              aria-haspopup="menu"
+              aria-expanded={exportMenuOpen}
+              onClick={() => setExportMenuOpen((open) => !open)}
               disabled={outcomes.length === 0 || exporting}
             >
-              {exporting ? "Exporting…" : "Export"}
+              <span>{exporting ? "Exporting…" : "Export"}</span>
+              <ChevronDownIcon />
             </button>
+            {exportMenuOpen && (
+              <div className={styles.exportMenu} role="menu">
+                {EXPORT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.format}
+                    type="button"
+                    role="menuitem"
+                    className={styles.exportMenuItem}
+                    onClick={() => void handleExport(opt.format)}
+                  >
+                    <span>{opt.label}</span>
+                    <span className={styles.exportMenuExt}>{opt.ext}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <button
             type="button"
             className={styles.secondaryButton}
             onClick={() => {
               setEditingId(null);
+              setConfirmDeleteId(null);
               setRearranging((prev) => !prev);
               setError(null);
             }}
@@ -459,14 +778,12 @@ export default function SavedOutcomesView({
         </section>
       )}
 
-      {rearranging && (
-        <p className={styles.reorderHint}>
-          Use the arrows to reorder COs — numbers update to match.
-        </p>
-      )}
-
       {loading ? (
-        <div className={styles.skeletonList} aria-label="Loading outcomes" role="status">
+        <div
+          className={styles.skeletonList}
+          aria-label="Loading outcomes"
+          role="status"
+        >
           <div className={styles.skeletonRow} />
           <div className={styles.skeletonRow} />
           <div className={styles.skeletonRow} />
@@ -474,25 +791,18 @@ export default function SavedOutcomesView({
       ) : outcomes.length === 0 ? (
         <div className={styles.empty}>
           <h2 className={styles.emptyTitle}>No course outcomes yet</h2>
-          <p className={styles.emptyText}>Generate outcomes or add one.</p>
-          <div className={styles.emptyActions}>
-            <button
-              type="button"
-              className={styles.primaryButton}
-              onClick={onOpenGenerator}
-            >
-              Open generator
-            </button>
-            {!usingSample && (
+          <p className={styles.emptyText}>Add a course outcome to get started.</p>
+          {!usingSample && (
+            <div className={styles.emptyActions}>
               <button
                 type="button"
-                className={styles.secondaryButton}
+                className={styles.primaryButton}
                 onClick={() => setShowAdd(true)}
               >
-                Add outcome manually
+                + Add outcome
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       ) : (
         <ul className={styles.list}>
@@ -500,8 +810,17 @@ export default function SavedOutcomesView({
             const key = outcomeKey(outcome);
             const editing = editingId === key;
             const saving = savingId === key;
+            const analysis = extractSystemOne(outcome.quality_feedback);
+            const rowToneClass = analysis
+              ? analysis.score >= 80
+                ? styles.rowGood
+                : analysis.score >= 50
+                  ? styles.rowPoor
+                  : styles.rowError
+              : "";
+
             return (
-              <li key={key} className={styles.row}>
+              <li key={key} className={`${styles.row} ${rowToneClass}`}>
                 <div className={styles.rowTop}>
                   <span className={styles.codePill}>{outcome.co_code}</span>
                   {editing ? (
@@ -519,30 +838,13 @@ export default function SavedOutcomesView({
                       ))}
                     </select>
                   ) : (
-                    <span className={styles.bloomChip}>
+                    <span
+                      className={`${styles.bloomChip} ${bloomClassFor(outcome.bloom_target_level)}`}
+                    >
                       {formatBloom(outcome.bloom_target_level)}
                     </span>
                   )}
-                  <span className={styles.qualityWrap}>
-                    <span className={styles.qualityBar} aria-hidden="true">
-                      <span
-                        className={styles.qualityFill}
-                        style={{
-                          width: `${qualityPct(outcome.quality_score)}%`,
-                        }}
-                      />
-                    </span>
-                    <span className={styles.qualityText}>
-                      {formatQuality(outcome.quality_score)}
-                    </span>
-                  </span>
-                  <span className={styles.statusTag}>
-                    {outcome.status === "AI_SUGGESTED"
-                      ? "AI suggested"
-                      : outcome.status === "DRAFT_LOCKED"
-                        ? "Draft locked"
-                        : "Approved"}
-                  </span>
+
                   <div className={styles.rowActions}>
                     {rearranging ? (
                       <>
@@ -585,17 +887,35 @@ export default function SavedOutcomesView({
                         </button>
                       </>
                     ) : (
-                      <button
-                        type="button"
-                        className={styles.secondarySmall}
-                        onClick={() => startEdit(outcome)}
-                        disabled={reordering || usingSample}
-                      >
-                        Edit
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className={styles.iconActionButton}
+                          aria-label={`Edit ${outcome.co_code}`}
+                          title="Edit"
+                          onClick={() => startEdit(outcome)}
+                          disabled={reordering || usingSample}
+                        >
+                          <PenIcon />
+                        </button>
+                        <button
+                          type="button"
+                          className={`${styles.iconActionButton} ${styles.deleteIconButton}`}
+                          aria-label={`Delete ${outcome.co_code}`}
+                          title="Delete"
+                          onClick={() => {
+                            setEditingId(null);
+                            setConfirmDeleteId(key);
+                          }}
+                          disabled={reordering || usingSample}
+                        >
+                          <TrashIcon />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
+
                 {editing ? (
                   <textarea
                     className={styles.editArea}
@@ -606,7 +926,32 @@ export default function SavedOutcomesView({
                     disabled={saving}
                   />
                 ) : (
-                  <p className={styles.statement}>{outcome.statement}</p>
+                  <div className={styles.rowBody}>
+                    {analysis ? (
+                      <>
+                        <HighlightedStatement
+                          coKey={key}
+                          statement={outcome.statement}
+                          regions={analysis.flagged_regions}
+                          onShowTooltip={showTooltip}
+                          onHideTooltip={scheduleHideTooltip}
+                        />
+                        <div
+                          className={styles.analysisScore}
+                          aria-label={`Score ${analysis.score} out of 100`}
+                        >
+                          <span className={styles.analysisScoreValue}>
+                            {analysis.score}
+                          </span>
+                          <span className={styles.analysisScoreDenom}>
+                            /100
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <p className={styles.statement}>{outcome.statement}</p>
+                    )}
+                  </div>
                 )}
               </li>
             );
@@ -614,13 +959,118 @@ export default function SavedOutcomesView({
         </ul>
       )}
 
-      {outcomes.length > 0 && (
-        <div className={styles.footerLinkRow}>
-          <Link href="/co-po-mapping" className={styles.mappingLink}>
-            CO–PO mapping →
-          </Link>
-        </div>
-      )}
+      {confirmDeleteId !== null && (() => {
+        const target = outcomes.find((row) => outcomeKey(row) === confirmDeleteId);
+        if (!target) return null;
+        const deleting = deletingId === confirmDeleteId;
+        return (
+          <div
+            className={styles.modalOverlay}
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget && !deleting) {
+                setConfirmDeleteId(null);
+              }
+            }}
+          >
+            <div
+              className={styles.modalDialog}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-co-title"
+            >
+              <h2 id="delete-co-title" className={styles.modalTitle}>
+                Delete {target.co_code}?
+              </h2>
+              <p className={styles.modalText}>{target.statement}</p>
+              <div className={styles.modalActions}>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => setConfirmDeleteId(null)}
+                  disabled={deleting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className={styles.dangerButton}
+                  onClick={() => void confirmDelete(target)}
+                  disabled={deleting}
+                >
+                  {deleting ? "Deleting…" : "Delete"}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {tooltip &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="tooltip"
+            className={`${styles.highlightTooltip} ${
+              (tooltip.region.criterion_score ?? tooltip.region.probability) >
+              0.5
+                ? styles.highlightTooltipError
+                : styles.highlightTooltipWarning
+            }`}
+            style={{
+              left: `${tooltip.x}px`,
+              top: `${tooltip.y}px`,
+              transform:
+                tooltip.placement === "bottom"
+                  ? "translate(-50%, 0)"
+                  : "translate(-50%, -100%)",
+            }}
+            onMouseEnter={cancelHideTooltip}
+            onMouseLeave={scheduleHideTooltip}
+          >
+            <div className={styles.highlightTooltipTop}>
+              <span className={styles.highlightTooltipTitleWrap}>
+                <span
+                  className={`${styles.highlightTooltipDot} ${
+                    (tooltip.region.criterion_score ??
+                      tooltip.region.probability) > 0.5
+                      ? styles.dotError
+                      : styles.dotWarning
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className={styles.highlightTooltipTitle}>
+                  {tooltip.region.criterion_name}
+                </span>
+              </span>
+              <span className={styles.highlightTooltipPct}>
+                {Math.round(
+                  (tooltip.region.criterion_score ??
+                    tooltip.region.probability) * 100
+                )}
+                %
+              </span>
+            </div>
+            {tooltip.region.reason && (
+              <p className={styles.highlightTooltipReason}>
+                {stripExamples(tooltip.region.reason)}
+              </p>
+            )}
+            <div className={styles.tooltipActions}>
+              <button
+                type="button"
+                className={styles.tooltipIgnoreButton}
+                onClick={() => {
+                  void handleIgnoreRegion(tooltip.coKey, tooltip.region);
+                  cancelHideTooltip();
+                  setTooltip(null);
+                }}
+              >
+                Ignore
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
