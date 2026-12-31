@@ -1,0 +1,107 @@
+.bag {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.title {
+  font-family: var(--font-display);
+  color: var(--color-on-surface);
+}
+
+.header .exportButton {
+  min-height: 36px;
+  padding: 6px 20px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.list li {
+  display: flex;
+}
+
+.list .card {
+  width: 100%;
+  padding: 16px 20px;
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: background-color var(--motion-state), border-color var(--motion-state);
+}
+
+.list .card:hover {
+  background-color: var(--color-surface-low);
+}
+
+.cardBody {
+  color: var(--color-on-surface-variant);
+}
+
+.cardActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.editForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editTextarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-low);
+  color: var(--color-on-surface);
+}
+
+.editTextarea:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+.editActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.smallButton {
+  min-height: 32px;
+  padding: 4px 16px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Edit button pairs a small icon with its label. */
+.editButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

@@ -1,0 +1,580 @@
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.canvas {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-outline-variant);
+  position: relative;
+}
+
+.layer {
+  position: relative;
+  width: 100%;
+  min-height: 520px;
+}
+
+.tile {
+  position: absolute;
+  transition:
+    left var(--motion-enter),
+    top var(--motion-enter),
+    width var(--motion-enter),
+    height var(--motion-enter);
+}
+
+/* Shared tile-card base. The descendant selector keeps padding over
+   Card.module.css's default 24px. */
+.tile .tileCard,
+.tile .docCard {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tile .tileCard {
+  padding: 20px;
+}
+
+/* Base tile */
+.draftsHeader {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.menuAnchor {
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* Compact horizontal pill: plus icon + "Add" label. */
+.addButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-full);
+  background-color: var(--color-surface);
+  color: var(--color-on-surface);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-state),
+    border-color var(--motion-state);
+}
+
+.addButton:hover {
+  background-color: var(--color-surface-low);
+}
+
+.addButton:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+/* Elevated tile while the add-draft menu is open so the popover
+   isn't clipped by the card or neighboring tiles. */
+.tileOpen {
+  z-index: 2;
+  overflow: visible;
+}
+
+.tileOpen .tileCard {
+  overflow: visible;
+}
+
+.draftMenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 300px;
+  max-width: min(300px, 60vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-outline-variant);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.menuSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menuSectionLabel {
+  color: var(--color-on-surface-variant);
+}
+
+.outcomePickButton {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--color-on-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-state);
+}
+
+.outcomePickButton:hover {
+  background-color: var(--color-surface-low);
+}
+
+.outcomePickButton:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+.outcomePreview {
+  color: var(--color-on-surface-variant);
+}
+
+.newDraftArea {
+  width: 100%;
+  resize: none;
+  padding: 10px 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-low);
+  color: var(--color-on-surface);
+}
+
+.newDraftArea::placeholder {
+  color: var(--color-on-surface-variant);
+}
+
+.newDraftArea:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+.menuAddButton {
+  align-self: flex-end;
+  padding: 8px 18px;
+  border: none;
+  border-radius: var(--radius-full);
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--motion-state);
+}
+
+.menuAddButton:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+/* Non-scrollable list: the tile rowSpan grows with content instead. */
+.draftsList {
+  flex: 1;
+  min-height: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Muted hint shown when the base has no outcomes yet; wraps naturally. */
+.draftsEmpty {
+  padding: 6px 2px 0;
+  color: var(--color-on-surface-variant);
+}
+
+.draftItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-low);
+  border: 1px solid var(--color-outline-variant);
+}
+
+/* Unified draft text: line-clamped to 2 lines, wrapping within the row. */
+.draftText {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-on-surface-variant);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+
+/* Row actions: pen edit + remove ×, top-right of the row. */
+.draftActions {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+/* Small transparent icon button (pen) matching the remove × footprint. */
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-full);
+  background-color: transparent;
+  color: var(--color-on-surface-variant);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-state),
+    color var(--motion-state);
+}
+
+.iconButton:hover {
+  background-color: var(--color-surface-low);
+  color: var(--color-on-surface);
+}
+
+.iconButton:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+/* Inline edit form replacing the draft's text while editing. */
+.draftEditForm {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.draftEditArea {
+  width: 100%;
+  min-height: 52px;
+  resize: vertical;
+  padding: 6px 10px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-low);
+  color: var(--color-on-surface);
+}
+
+.draftEditArea:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+.draftEditActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.draftSaveButton {
+  padding: 4px 12px;
+  border: none;
+  border-radius: var(--radius-full);
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--motion-state);
+}
+
+.draftSaveButton:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+.draftCancelButton {
+  padding: 4px 12px;
+  border: none;
+  border-radius: var(--radius-full);
+  background-color: transparent;
+  color: var(--color-on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--motion-state);
+}
+
+.draftCancelButton:hover {
+  background-color: var(--color-surface);
+}
+
+.draftCancelButton:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+/* File-type icon colors */
+.iconPdf {
+  color: var(--color-error);
+}
+
+.iconDocx {
+  color: var(--color-tertiary);
+}
+
+.iconPlain {
+  color: var(--color-on-surface-variant);
+}
+
+/* Document / textbox tiles */
+.tile .docCard {
+  padding: 16px;
+}
+
+.docHeader {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.docHeader svg {
+  flex-shrink: 0;
+}
+
+.docTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.docBody {
+  color: var(--color-on-surface-variant);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.removeButton {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-full);
+  background-color: transparent;
+  color: var(--color-on-surface-variant);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-state),
+    color var(--motion-state);
+}
+
+.removeButton:hover {
+  background-color: var(--color-surface-low);
+  color: var(--color-on-surface);
+}
+
+.removeButton:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+.textboxArea {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  padding: 10px 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-low);
+  color: var(--color-on-surface);
+}
+
+.textboxArea::placeholder {
+  color: var(--color-on-surface-variant);
+}
+
+.textboxArea:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+/* Hidden file input driven by the canvas FAB. */
+.hiddenInput {
+  display: none;
+}
+
+/* Bottom-right FAB anchor; the menu opens above the button. */
+.fabAnchor {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+}
+
+.fabButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-outline-variant);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-on-surface);
+  cursor: pointer;
+  transition: background-color var(--motion-state);
+}
+
+.fabButton:hover {
+  background-color: var(--color-surface-low);
+}
+
+.fabButton:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+/* The + icon rotates into an × while the add menu is open. */
+.fabButton svg {
+  transition: transform var(--motion-enter);
+}
+
+.fabButtonOpen {
+  background-color: var(--color-surface-low);
+}
+
+.fabButtonOpen svg {
+  transform: rotate(45deg);
+}
+
+/* The menu expands out of the + button. */
+.fabMenu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 40;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-outline-variant);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  transform-origin: bottom right;
+  animation: fabMenuIn var(--motion-enter);
+}
+
+@keyframes fabMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Context menu positioned at the canvas click point. It shares .fabMenu,
+   so opt out of the FAB's bottom-right expansion and keep a plain fade. */
+.cursorMenu {
+  position: absolute;
+  right: auto;
+  bottom: auto;
+  z-index: 40;
+  transform-origin: top left;
+  animation: cursorMenuIn var(--motion-enter);
+}
+
+@keyframes cursorMenuIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.menuOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--color-on-surface);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-state);
+}
+
+.menuOption:hover {
+  background-color: var(--color-surface-low);
+}
+
+.menuOption:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: 68px;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 8px 14px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  box-shadow: var(--shadow-sm);
+  white-space: nowrap;
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}

@@ -1,0 +1,12 @@
+.card {
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-xl);
+  padding: var(--gutter-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Solid background only for the elevated variant, so the global
+   aurora-top/aurora-bottom classes are never overridden by CSS order. */
+.elevated {
+  background: var(--color-surface-lowest);
+}

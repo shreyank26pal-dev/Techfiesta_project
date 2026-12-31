@@ -1,0 +1,47 @@
+.tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9999px;
+  background-color: var(--color-surface-lowest);
+  border: 1px solid var(--color-outline-variant);
+  box-shadow: var(--shadow-sm);
+}
+
+.tab {
+  cursor: pointer;
+  border: 0;
+  background-color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 18px;
+  border-radius: 9999px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+  transition:
+    color var(--motion-state),
+    background-color var(--motion-state);
+}
+
+.tab:hover {
+  color: var(--color-on-surface);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 2px;
+}
+
+.tabSelected {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.tabSelected:hover {
+  color: var(--color-on-primary);
+}
