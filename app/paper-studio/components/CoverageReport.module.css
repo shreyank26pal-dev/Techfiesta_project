@@ -21,7 +21,7 @@
 .tableCard {
   border: 1px solid var(--color-outline-variant);
   border-radius: var(--radius-lg);
-  overflow: hidden;
+  overflow-x: auto;
   background-color: var(--color-surface-lowest);
 }
 
@@ -114,7 +114,21 @@
   align-items: flex-end;
   gap: 8px;
   margin-top: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  width: max-content;
+}
+
+.acceptField {
+  flex: 0 0 auto;
+  width: 240px;
+}
+
+.acceptField input {
+  width: 100%;
+}
+
+.acceptError {
+  margin: 6px 0 0;
 }
 
 .acceptedNote {
@@ -128,12 +142,21 @@
   font-size: 13px;
 }
 
-@media (max-width: 760px) {
-  .tableCard {
-    overflow-x: auto;
-  }
+/* Accept stands out on hover: white pill flips to solid dark. */
+.flagLine .acceptBtn:hover {
+  background-color: var(--color-on-surface);
+  border-color: var(--color-on-surface);
+  color: var(--color-surface-lowest);
+}
 
+@media (max-width: 760px) {
   .table {
     min-width: 640px;
+  }
+
+  .acceptForm {
+    flex-wrap: wrap;
+    width: auto;
+    min-width: 240px;
   }
 }

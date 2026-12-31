@@ -97,7 +97,11 @@ export default function OptionsPanel({ paper, selectedCoId, onAdd }: OptionsPane
   const add = async (option: PanelOption) => {
     await onAdd(target, option);
     setOptions((prev) => prev.filter((o) => o.option_id !== option.option_id));
-    setTargetQid("");
+    // Stay on slots with the same marks, so the next option cannot change the pattern.
+    const nextEmpty = emptySlots.find(
+      (qid) => qid !== target && paper.questions[qid].marks === option.marks,
+    );
+    setTargetQid(nextEmpty ?? target);
   };
 
   if (!selectedCoId) {
@@ -205,14 +209,16 @@ export default function OptionsPanel({ paper, selectedCoId, onAdd }: OptionsPane
             <div className={styles.optionActions}>
               <Button
                 className={styles.smallAction}
-                disabled={option.cardState !== "ready"}
+                disabled={option.cardState !== "ready" || option.marks !== targetMarks}
                 onClick={() => add(option)}
               >
-                {option.cardState === "ready"
-                  ? replacing
-                    ? `Replace ${target}`
-                    : `Add as ${target}`
-                  : "Waiting for the reason…"}
+                {option.cardState !== "ready"
+                  ? "Waiting for the reason…"
+                  : option.marks !== targetMarks
+                    ? `Pick a ${option.marks}-mark slot`
+                    : replacing
+                      ? `Replace ${target}`
+                      : `Add as ${target}`}
               </Button>
               <Button
                 variant="secondary"

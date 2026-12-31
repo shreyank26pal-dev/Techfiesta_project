@@ -125,9 +125,9 @@ export function FileField({
   );
 }
 
-export function ErrorNote({ message }: { message: string }) {
+export function ErrorNote({ message, className }: { message: string; className?: string }) {
   return (
-    <p role="alert" className={styles.error}>
+    <p role="alert" className={[styles.error, className].filter(Boolean).join(" ")}>
       {message}
     </p>
   );

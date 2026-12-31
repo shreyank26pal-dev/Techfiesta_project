@@ -12,6 +12,7 @@ import type {
   AcceptedFlag,
   CourseVersion,
   CoverageReportData,
+  FlagKind,
   JustificationCard,
   Paper,
   QuestionOption,
@@ -121,6 +122,12 @@ export function acceptFlag(flag: AcceptedFlag): Promise<Paper> {
     method: "PUT",
     body: JSON.stringify(flag),
   });
+}
+
+export function unacceptFlag(coId: string, flag: FlagKind): Promise<Paper> {
+  if (USE_MOCK) return mock.unacceptFlag(coId, flag);
+  const query = new URLSearchParams({ co_id: coId, flag });
+  return http<Paper>(`/papers/${PAPER_ID}/accepted-flags?${query}`, { method: "DELETE" });
 }
 
 export function approvePaper(): Promise<Paper> {

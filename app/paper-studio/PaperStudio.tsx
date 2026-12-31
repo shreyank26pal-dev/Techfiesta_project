@@ -17,6 +17,7 @@ import type {
   AcceptedFlag,
   CourseVersion,
   CoverageReportData,
+  FlagKind,
   Paper,
   QuestionOption,
 } from "./types";
@@ -113,6 +114,11 @@ export default function PaperStudio() {
     await refresh(saved);
   };
 
+  const handleUnacceptFlag = async (coId: string, flag: FlagKind) => {
+    const saved = await api.unacceptFlag(coId, flag);
+    await refresh(saved);
+  };
+
   const handleApprove = async () => {
     const saved = await api.approvePaper();
     await refresh(saved);
@@ -191,6 +197,7 @@ export default function PaperStudio() {
                 selectedCoId={selectedCoId}
                 onSelectCo={setSelectedCoId}
                 onAcceptFlag={handleAcceptFlag}
+                onUnacceptFlag={handleUnacceptFlag}
               />
             </Card>
             <Card>
@@ -198,7 +205,13 @@ export default function PaperStudio() {
             </Card>
           </div>
           <Card className={styles.optionsCard}>
-            <OptionsPanel paper={paper} selectedCoId={selectedCoId} onAdd={handleAddOption} />
+            {/* key: picking another CO resets the panel, so stale options never linger. */}
+            <OptionsPanel
+              key={selectedCoId ?? "none"}
+              paper={paper}
+              selectedCoId={selectedCoId}
+              onAdd={handleAddOption}
+            />
           </Card>
         </div>
       )}

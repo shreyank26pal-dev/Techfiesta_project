@@ -10,7 +10,7 @@ import type {
   FlagKind,
 } from "../types";
 import { BLOOMS_NAMES, FLAG_LABELS, SEVERE_FLAGS } from "../types";
-import { TextField } from "./fields";
+import { ErrorNote, TextField } from "./fields";
 import styles from "./CoverageReport.module.css";
 
 interface CoverageReportProps {
@@ -20,6 +20,7 @@ interface CoverageReportProps {
   selectedCoId: string | null;
   onSelectCo: (coId: string) => void;
   onAcceptFlag: (flag: AcceptedFlag) => Promise<void>;
+  onUnacceptFlag: (coId: string, flag: FlagKind) => Promise<void>;
 }
 
 function flagsSort(a: CoCoverage, b: CoCoverage): number {
@@ -33,9 +34,11 @@ export default function CoverageReport({
   selectedCoId,
   onSelectCo,
   onAcceptFlag,
+  onUnacceptFlag,
 }: CoverageReportProps) {
   const [accepting, setAccepting] = useState<{ co_id: string; flag: FlagKind } | null>(null);
   const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   const isAccepted = (coId: string, flag: FlagKind) =>
     acceptedFlags.some((f) => f.co_id === coId && f.flag === flag);
@@ -44,9 +47,19 @@ export default function CoverageReport({
 
   const submitAccept = async () => {
     if (!accepting) return;
-    await onAcceptFlag({ ...accepting, reason });
+    if (!reason.trim()) {
+      setError("Give a reason for accepting this flag.");
+      return;
+    }
+    try {
+      await onAcceptFlag({ ...accepting, reason });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The flag could not be accepted.");
+      return;
+    }
     setAccepting(null);
     setReason("");
+    setError(null);
   };
 
   return (
@@ -120,17 +133,25 @@ export default function CoverageReport({
                               · accepted:{" "}
                               {acceptedFlags.find(
                                 (f) => f.co_id === row.co_id && f.flag === flag.flag,
-                              )?.reason || "no reason given"}
+                              )?.reason || "no reason given"}{" "}
+                              <Button
+                                variant="tertiary"
+                                className={styles.smallAction}
+                                onClick={() => onUnacceptFlag(row.co_id, flag.flag)}
+                              >
+                                Undo
+                              </Button>
                             </span>
                           ) : (
                             <>
                               {" "}
                               <Button
-                                variant="tertiary"
-                                className={styles.smallAction}
+                                variant="secondary"
+                                className={`${styles.smallAction} ${styles.acceptBtn}`}
                                 onClick={() => {
                                   setAccepting({ co_id: row.co_id, flag: flag.flag });
                                   setReason("");
+                                  setError(null);
                                 }}
                               >
                                 Accept
@@ -141,11 +162,19 @@ export default function CoverageReport({
                       );
                     })}
                     {accepting?.co_id === row.co_id && (
-                      <span className={styles.acceptForm}>
+                      <span
+                        className={styles.acceptForm}
+                        ref={(el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" })}
+                      >
                         <TextField
+                          className={styles.acceptField}
                           label={`Reason to accept ${FLAG_LABELS[accepting.flag]}`}
+                          autoFocus
                           value={reason}
-                          onChange={(e) => setReason(e.target.value)}
+                          onChange={(e) => {
+                            setReason(e.target.value);
+                            setError(null);
+                          }}
                           placeholder="Tested in the lab exam"
                         />
                         <Button className={styles.smallAction} onClick={submitAccept}>
@@ -154,11 +183,17 @@ export default function CoverageReport({
                         <Button
                           variant="tertiary"
                           className={styles.smallAction}
-                          onClick={() => setAccepting(null)}
+                          onClick={() => {
+                            setAccepting(null);
+                            setError(null);
+                          }}
                         >
                           Cancel
                         </Button>
                       </span>
+                    )}
+                    {accepting?.co_id === row.co_id && error && (
+                      <ErrorNote message={error} className={styles.acceptError} />
                     )}
                   </td>
                 </tr>

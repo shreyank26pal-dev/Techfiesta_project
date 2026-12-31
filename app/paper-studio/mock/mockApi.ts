@@ -17,6 +17,7 @@ import type {
   CoTested,
   CourseVersion,
   CoverageReportData,
+  FlagKind,
   JustificationCard,
   Paper,
   Question,
@@ -318,6 +319,14 @@ export async function acceptFlag(flag: AcceptedFlag): Promise<Paper> {
     ),
     flag,
   ];
+  return clone(state.paper);
+}
+
+export async function unacceptFlag(coId: string, flag: FlagKind): Promise<Paper> {
+  await sleep(120);
+  state.paper.accepted_flags = state.paper.accepted_flags.filter(
+    (f) => !(f.co_id === coId && f.flag === flag),
+  );
   return clone(state.paper);
 }
 
