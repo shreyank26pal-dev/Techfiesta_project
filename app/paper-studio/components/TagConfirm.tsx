@@ -79,7 +79,10 @@ export default function TagConfirm({
           blooms_level,
         })),
       );
-      setRows((prev) => prev.map((r) => ({ ...r, confirmed: true })));
+      // Saved: start the tab fresh, as it was when tabs were remounted.
+      setRows([]);
+      setPasted("");
+      setFile(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The tags could not be saved.");
     }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import Badge from "../components/Badge";
 import Button from "../components/Button";
 import Card from "../components/Card";
@@ -91,6 +92,9 @@ export default function PaperStudio() {
       setBusy(false);
     }
   };
+
+  const shown = (s: Step): CSSProperties | undefined =>
+    step === s ? undefined : { display: "none" };
 
   const handleStartEmpty = async () => {
     const filled = paper
@@ -194,11 +198,14 @@ export default function PaperStudio() {
         />
       </div>
 
-      {step === "setup" && (
+      {/* All four steps stay mounted and only the active one is shown, so
+          switching tabs never throws away a running generation, uploaded
+          suggestions or unsaved setup edits. */}
+      <div style={shown("setup")}>
         <SetupForm course={course} paper={paper} busy={busy} onSave={handleSetup} />
-      )}
+      </div>
 
-      {step === "tags" && (
+      <div style={shown("tags")}>
         <TagConfirm
           course={course}
           tickedCoIds={paper.cos_tested.map((co) => co.co_id)}
@@ -206,43 +213,41 @@ export default function PaperStudio() {
           onConfirm={handleConfirmTags}
           onSkip={handleStartEmpty}
         />
-      )}
+      </div>
 
-      {step === "build" && (
-        <div className={styles.buildGrid}>
-          <div className={styles.buildLeft}>
-            <Card variant="aurora-bottom">
-              <CoverageReport
-                course={course}
-                coverage={coverage}
-                acceptedFlags={paper.accepted_flags}
-                selectedCoId={selectedCoId}
-                onSelectCo={setSelectedCoId}
-                onAcceptFlag={handleAcceptFlag}
-                onUnacceptFlag={handleUnacceptFlag}
-              />
-            </Card>
-            <Card>
-              <LiveDraft course={course} paper={paper} onUpdate={handleUpdateQuestion} />
-            </Card>
-          </div>
-          <Card className={styles.optionsCard}>
-            {/* key: picking another CO resets the panel, so stale options never linger. */}
-            <OptionsPanel
-              key={selectedCoId ?? "none"}
-              paper={paper}
+      <div className={styles.buildGrid} style={shown("build")}>
+        <div className={styles.buildLeft}>
+          <Card variant="aurora-bottom">
+            <CoverageReport
+              course={course}
+              coverage={coverage}
+              acceptedFlags={paper.accepted_flags}
               selectedCoId={selectedCoId}
-              onAdd={handleAddOption}
+              onSelectCo={setSelectedCoId}
+              onAcceptFlag={handleAcceptFlag}
+              onUnacceptFlag={handleUnacceptFlag}
             />
           </Card>
+          <Card>
+            <LiveDraft course={course} paper={paper} onUpdate={handleUpdateQuestion} />
+          </Card>
         </div>
-      )}
+        <Card className={styles.optionsCard}>
+          {/* key: picking another CO resets the panel, so stale options never linger. */}
+          <OptionsPanel
+            key={selectedCoId ?? "none"}
+            paper={paper}
+            selectedCoId={selectedCoId}
+            onAdd={handleAddOption}
+          />
+        </Card>
+      </div>
 
-      {step === "export" && (
+      <div style={shown("export")}>
         <Card variant="aurora-bottom">
           <ExportPanel paper={paper} coverage={coverage} onApprove={handleApprove} />
         </Card>
-      )}
+      </div>
     </div>
   );
 }
