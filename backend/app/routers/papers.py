@@ -242,6 +242,17 @@ async def update_question(paper_id: str, body: UpdateQuestionInput):
     return _out(paper)
 
 
+@router.delete("/{paper_id}/accepted-flags", response_model=Paper, response_model_by_alias=True)
+async def unaccept_flag(paper_id: str, co_id: str, flag: str):
+    """Undo an accepted flag (the screen's Undo button). An unknown pair changes nothing."""
+    paper = await get_paper(paper_id)
+    paper["accepted_flags"] = [
+        f for f in paper["accepted_flags"] if not (f["co_id"] == co_id and f["flag"] == flag)
+    ]
+    await save_paper(paper)
+    return _out(paper)
+
+
 @router.put("/{paper_id}/accepted-flags", response_model=Paper, response_model_by_alias=True)
 async def accept_flag(paper_id: str, body: AcceptedFlag):
     paper = await get_paper(paper_id)
