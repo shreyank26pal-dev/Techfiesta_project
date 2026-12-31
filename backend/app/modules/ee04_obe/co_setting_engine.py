@@ -310,14 +310,22 @@ def generate_co_setting_session(
             },
         )
 
+    has_diagrams = False
+    diagram_previews_b64: list[dict[str, str]] = []
     all_doc_ids = list(dict.fromkeys(([syllabus_doc_id] if syllabus_doc_id else []) + doc_ids))
     if all_doc_ids:
         doc_chunks: list[str] = [syllabus_text.strip()] if syllabus_text.strip() else []
         docs = db.query(ObeDocument).filter(ObeDocument.id.in_(all_doc_ids)).all()
         for doc in docs:
-            raw = (doc.extracted_payload or {}).get("raw_text", "")
+            payload = doc.extracted_payload or {}
+            raw = payload.get("raw_text", "")
             if raw.strip():
                 doc_chunks.append(f"[{doc.original_filename}]\n{raw.strip()}")
+            if payload.get("has_images_or_diagrams"):
+                has_diagrams = True
+                for img in payload.get("diagram_previews_b64", []):
+                    if len(diagram_previews_b64) < 3:
+                        diagram_previews_b64.append(img)
         if doc_chunks:
             syllabus_text = "\n\n".join(doc_chunks)
     guiding_prompt = combined_prompt
@@ -370,12 +378,20 @@ def generate_co_setting_session(
         ]
     }
 
-    generated = llm_client.generate_structured(
+    generated, routing_info = llm_client.generate_structured_with_meta(
         prompt=prompt,
         response_schema=_LLMCOGenerationPayload,
         cache_key=f"co_gen_{course_id}_{len(syllabus_text)}_{guiding_prompt[:40]}",
         fallback_payload=fallback,
+        has_images_or_diagrams=has_diagrams,
+        images_b64=diagram_previews_b64,
     )
+
+    routing_dict = {
+        "model_used": routing_info.model_used,
+        "modality": routing_info.modality,
+        "routing_reason": routing_info.routing_reason,
+    }
 
     enriched_options = [
         _enrich_option(opt, previous_by_code, older_co_attainment, pos)
@@ -391,6 +407,7 @@ def generate_co_setting_session(
             "guiding_prompt": guiding_prompt,
             "current_co_draft": current_co_draft,
             "previous_by_code": previous_by_code,
+            "model_routing": routing_dict,
         },
         draft_options_json=enriched_options,
         revision_history_json=[],
@@ -406,6 +423,7 @@ def generate_co_setting_session(
         "status": session.status,
         "first_view_diagnostics": first_view_diagnostics,
         "draft_options": enriched_options,
+        "model_routing": routing_dict,
     }
 
 
@@ -467,8 +485,16 @@ def refine_co_setting_session(
 
         if nl_prompt.strip():
             clean_note = nl_prompt.strip().rstrip(".")
-            if "concise" in clean_note.lower() or "short" in clean_note.lower():
-                new_stmt = new_stmt.split(",")[0].rstrip(".") + "."
+            lower_note = clean_note.lower()
+            if any(k in lower_note for k in ("concise", "short", "brief", "compress", "trim")):
+                # Deterministic concise rewrite when offline: strip parentheticals/filler clauses
+                compact = re.sub(r"\s*\([^)]*\)", "", new_stmt)
+                compact = re.sub(r",?\s+(?:such as|including|in order to|for balanced)\s+[^.;]+", "", compact, flags=re.IGNORECASE)
+                compact = compact.split(",")[0].strip().rstrip(".")
+                words = compact.split()
+                if len(words) > 9:
+                    compact = " ".join(words[:8])
+                new_stmt = compact + "."
             elif len(new_stmt.split()) < 18:
                 new_stmt = f"{new_stmt.rstrip('.')} ({clean_note})."
 
@@ -490,7 +516,7 @@ def refine_co_setting_session(
             }
         ]
     }
-    generated = llm_client.generate_structured(
+    generated, routing_info = llm_client.generate_structured_with_meta(
         prompt=(
             f"Refine unlocked COs per prompt '{nl_prompt}' and Bloom target '{bloom_target}'. "
             f"Locked COs (do not change): {sorted(locked_set)}. Base COs: {base_opt['outcomes']}."
@@ -498,7 +524,14 @@ def refine_co_setting_session(
         response_schema=_LLMCOGenerationPayload,
         cache_key=f"co_refine_{session.id}_{session.iteration}_{nl_prompt[:30]}_{bloom_target}",
         fallback_payload=fallback,
+        has_images_or_diagrams=False,
     )
+
+    routing_dict = {
+        "model_used": routing_info.model_used,
+        "modality": routing_info.modality,
+        "routing_reason": routing_info.routing_reason,
+    }
 
     enriched = [
         _enrich_option(opt, previous_by_code, older_by_code, pos)
@@ -516,6 +549,7 @@ def refine_co_setting_session(
         "status": session.status,
         "first_view_diagnostics": [],
         "draft_options": enriched,
+        "model_routing": routing_dict,
     }
 
 

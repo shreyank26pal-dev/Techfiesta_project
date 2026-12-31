@@ -1,12 +1,13 @@
 """Unified document parsing (with RapidOCR scanned-PDF fallback), routing, and conversion."""
 
+import base64
 import csv
 import io
 import json
 import re
 import zipfile
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from html import escape as html_escape
 from typing import Any
@@ -23,7 +24,7 @@ from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 
-SUPPORTED_INPUT_EXTENSIONS = {"pdf", "docx", "csv", "xlsx", "md", "txt", "json"}
+SUPPORTED_INPUT_EXTENSIONS = {"pdf", "docx", "csv", "xlsx", "md", "txt", "json", "png", "jpg", "jpeg", "webp"}
 SUPPORTED_OUTPUT_FORMATS = {"txt", "md", "json", "csv", "xlsx", "pdf"}
 
 
@@ -42,6 +43,10 @@ class ParsedDocument:
     tables: list[dict[str, Any]]
     sections: list[dict[str, str]]
     page_count: int
+    has_images_or_diagrams: bool = False
+    diagram_pages: list[int] = field(default_factory=list)
+    diagram_previews_b64: list[dict[str, Any]] = field(default_factory=list)
+    recommended_llm: str = "qwen"
 
 
 @dataclass
@@ -160,24 +165,74 @@ def parse_document_bytes(filename: str, raw_bytes: bytes) -> ParsedDocument:
     raw_text = ""
     tables: list[dict[str, Any]] = []
     page_count = 1
+    diagram_pages: list[int] = []
+    diagram_previews_b64: list[dict[str, Any]] = []
 
-    if ext == "pdf":
+    if ext in {"png", "jpg", "jpeg", "webp"}:
+        img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        png_bytes = buf.getvalue()
+        raw_text, _ = _ocr_image_bytes(png_bytes)
+        diagram_pages = [1]
+        diagram_previews_b64.append(
+            {
+                "page": 1,
+                "mime_type": "image/png",
+                "data_b64": base64.b64encode(png_bytes).decode("ascii"),
+            }
+        )
+
+    elif ext == "pdf":
         doc = pymupdf.open(stream=raw_bytes, filetype="pdf")
         page_count = len(doc)
         pages_text: list[str] = []
         locked_ocr_angle: int | None = None
         for idx, page in enumerate(doc, start=1):
-            text = page.get_text("text").strip()
-            if len(text) < 40:
+            raw_page_text = page.get_text("text").strip()
+            has_bitmap = len(page.get_images(full=True)) > 0
+            has_vectors = len(page.get_drawings()) >= 8
+            is_scanned = len(raw_page_text) < 40
+            text = raw_page_text
+            if is_scanned:
                 ocr_text, locked_ocr_angle = _ocr_pdf_page(page, preferred_angle=locked_ocr_angle)
                 if ocr_text:
                     text = ocr_text
+            if has_bitmap or has_vectors or is_scanned:
+                diagram_pages.append(idx)
+                if len(diagram_previews_b64) < 3:
+                    pix = page.get_pixmap(dpi=110)
+                    diagram_previews_b64.append(
+                        {
+                            "page": idx,
+                            "mime_type": "image/png",
+                            "data_b64": base64.b64encode(pix.tobytes("png")).decode("ascii"),
+                        }
+                    )
             pages_text.append(f"--- Page {idx} ---\n{text}")
         raw_text = "\n\n".join(pages_text).strip()
         doc.close()
 
     elif ext == "docx":
         raw_text = _extract_docx_text(raw_bytes)
+        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+            media_files = [n for n in zf.namelist() if n.startswith("word/media/") and n.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))]
+            if media_files:
+                diagram_pages = [1]
+                for m_name in media_files[:2]:
+                    try:
+                        img = Image.open(io.BytesIO(zf.read(m_name))).convert("RGB")
+                        buf = io.BytesIO()
+                        img.save(buf, format="PNG")
+                        diagram_previews_b64.append(
+                            {
+                                "page": 1,
+                                "mime_type": "image/png",
+                                "data_b64": base64.b64encode(buf.getvalue()).decode("ascii"),
+                            }
+                        )
+                    except Exception:
+                        pass
 
     elif ext == "csv":
         decoded = raw_bytes.decode("utf-8", errors="replace")
@@ -228,12 +283,17 @@ def parse_document_bytes(filename: str, raw_bytes: bytes) -> ParsedDocument:
             if data_rows:
                 tables.append({"sheet_name": "markdown_table", "columns": headers, "rows": data_rows})
 
+    has_diagrams = len(diagram_pages) > 0 or len(diagram_previews_b64) > 0
     return ParsedDocument(
         detected_extension=ext,
         raw_text=raw_text,
         tables=tables,
         sections=_split_sections(raw_text),
         page_count=page_count,
+        has_images_or_diagrams=has_diagrams,
+        diagram_pages=diagram_pages,
+        diagram_previews_b64=diagram_previews_b64,
+        recommended_llm="gemini" if has_diagrams else "qwen",
     )
 
 

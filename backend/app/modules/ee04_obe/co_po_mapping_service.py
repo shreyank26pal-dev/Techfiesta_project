@@ -696,6 +696,7 @@ def ai_suggest_matrix(
         response_schema=_AiMatrixSuggestionPayload,
         cache_key=f"co-po-matrix-{course.id}",
         fallback_payload=fallback_payload,
+        has_images_or_diagrams=False,
     )
     suggestion_map = {
         (s.co_code.upper(), s.po_code.upper()): (

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from typing import Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DocumentUploadResponse(BaseModel):
@@ -20,6 +20,9 @@ class DocumentUploadResponse(BaseModel):
     tables_count: int
     text_preview: str
     available_export_formats: list[str]
+    has_images_or_diagrams: bool = False
+    diagram_pages: list[int] = Field(default_factory=list)
+    recommended_llm: str = "qwen"
     created_at: datetime
 
 
@@ -126,12 +129,15 @@ class CoSettingTerminateRequest(BaseModel):
 
 
 class CoSettingSessionResponse(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
+
     session_id: str
     course_id: str
     iteration: int
     status: str
     first_view_diagnostics: list[dict[str, Any]] = Field(default_factory=list)
     draft_options: list[dict[str, Any]] = Field(default_factory=list)
+    model_routing: dict[str, Any] = Field(default_factory=dict)
 
 
 CellValueType = Literal["3", "2", "1", "NA"] | None

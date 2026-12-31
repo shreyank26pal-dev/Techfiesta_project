@@ -92,6 +92,10 @@ async def upload_and_route_document(
         "sections": parsed.sections,
         "tables": parsed.tables,
         "page_count": parsed.page_count,
+        "has_images_or_diagrams": parsed.has_images_or_diagrams,
+        "diagram_pages": parsed.diagram_pages,
+        "diagram_previews_b64": parsed.diagram_previews_b64,
+        "recommended_llm": parsed.recommended_llm,
     }
 
     record = ObeDocument(
@@ -127,6 +131,9 @@ async def upload_and_route_document(
         tables_count=len(parsed.tables),
         text_preview=parsed.raw_text[:400],
         available_export_formats=sorted(SUPPORTED_OUTPUT_FORMATS),
+        has_images_or_diagrams=parsed.has_images_or_diagrams,
+        diagram_pages=parsed.diagram_pages,
+        recommended_llm=parsed.recommended_llm,
         created_at=record.created_at,
     )
 

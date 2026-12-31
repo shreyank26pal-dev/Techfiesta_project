@@ -40,5 +40,12 @@ Always store these exact IDs in your MongoDB documents:
 
 ---
 
-## 3. Frontend Proxy Already Configured
+## 3. Shared Dual-Model LLM Routing (Qwen + Gemini)
+Both Team 1 and Team 2 follow the same simultaneous routing split (`backend/app/shared/llm_client.py` + `doc_converter.py`):
+- **Text-only workloads (`has_images_or_diagrams == false` / `recommended_llm == "qwen"`):** Run locally via **Ollama `qwen3.5:4b`** (`OLLAMA_URL=http://127.0.0.1:11434`, `think: false`), with automatic Gemini fallback if Ollama is unreachable.
+- **Diagram / image workloads (`has_images_or_diagrams == true` / `recommended_llm == "gemini"`):** `parse_document_bytes` inspects PDF embedded images (`get_images()`), dense vector drawings (`get_drawings()`), scanned pages, DOCX media, and uploaded `.png`/`.jpg` images, attaches `diagram_pages` + `diagram_previews_b64`, and routes directly to **Gemini multimodal**.
+
+---
+
+## 4. Frontend Proxy Already Configured
 `frontend/vite.config.ts` already routes `/api/v1/qp/*` → `http://127.0.0.1:8001` so Team 2's MongoDB endpoints appear inside the same React UI without CORS issues.
