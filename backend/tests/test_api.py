@@ -219,3 +219,23 @@ def test_level_is_independent_of_co(client, monkeypatch):
     # levels outside L1-L6 are refused
     assert client.post(url, json={"paper_id": "paper_001", "co_id": "CO3", "marks": 10,
                                   "blooms_level": 9}).status_code == 422
+
+
+def test_one_tap_flag_reasons(client):
+    url = "/api/v1/papers/paper_001/accepted-flags"
+    # a preset fills in its own text
+    r = client.put(url, json={"co_id": "CO4", "flag": "too_light", "reason": "", "reason_code": "assessed_lab"})
+    assert r.status_code == 200, r.text
+    got = r.json()["accepted_flags"][0]
+    assert got["reason_code"] == "assessed_lab" and got["reason"] == "Tested in the lab or practical exam"
+    # a preset not offered for that flag is refused
+    r = client.put(url, json={"co_id": "CO4", "flag": "too_light", "reason": "x", "reason_code": "core_co"})
+    assert r.status_code == 422
+    # "other" needs typed text
+    r = client.put(url, json={"co_id": "CO3", "flag": "skippable", "reason": " ", "reason_code": "other"})
+    assert r.status_code == 422
+    r = client.put(url, json={"co_id": "CO3", "flag": "skippable", "reason": "Mini project", "reason_code": "other"})
+    assert r.status_code == 200
+    # old clients without a code still work
+    r = client.put(url, json={"co_id": "CO5", "flag": "missing", "reason": "Lab exam"})
+    assert r.status_code == 200 and r.json()["accepted_flags"][-1]["reason_code"] is None

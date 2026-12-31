@@ -130,11 +130,58 @@
 
 .acceptForm {
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
   margin-top: 8px;
-  flex-wrap: nowrap;
-  width: max-content;
+  min-width: 200px;
+  max-width: 280px;
+}
+.acceptTitle {
+  font-size: 13px;
+  font-weight: 600;
+}
+/* One-tap reasons, like the reason list when cancelling a ride. */
+.reasonChips {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+}
+.reasonChip {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  color: var(--color-on-surface);
+  background-color: var(--color-surface-lowest);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-full);
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: border-color var(--motion-state), background-color var(--motion-state);
+}
+.reasonChip:hover {
+  background-color: var(--color-surface-low);
+  border-color: var(--color-outline);
+}
+.reasonChip:focus-visible {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: 1px;
+}
+.reasonChip:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.reasonChipOn {
+  border-color: var(--color-tertiary);
+}
+.otherRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .acceptField {

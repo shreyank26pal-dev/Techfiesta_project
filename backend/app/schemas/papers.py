@@ -85,6 +85,9 @@ class AcceptedFlag(_Model):
     co_id: str
     flag: FlagKind
     reason: str
+    # Which one-tap reason was picked (app/core/flag_reasons.py), or "other"
+    # for typed text. Optional so older saved papers still load.
+    reason_code: Optional[str] = None
 
 
 class Paper(_Model):

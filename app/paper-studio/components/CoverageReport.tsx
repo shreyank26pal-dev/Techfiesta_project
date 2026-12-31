@@ -10,6 +10,7 @@ import type {
   FlagKind,
 } from "../types";
 import { BLOOMS_NAMES, FLAG_LABELS, SEVERE_FLAGS } from "../types";
+import { FLAG_REASONS, OTHER_REASON, REASON_LABELS } from "../flagReasons";
 import { ErrorNote, TextField } from "./fields";
 import styles from "./CoverageReport.module.css";
 
@@ -38,6 +39,8 @@ export default function CoverageReport({
 }: CoverageReportProps) {
   const [accepting, setAccepting] = useState<{ co_id: string; flag: FlagKind } | null>(null);
   const [reason, setReason] = useState("");
+  const [typing, setTyping] = useState(false); // "Other…" picked: show the text box
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isAccepted = (coId: string, flag: FlagKind) =>
@@ -45,18 +48,30 @@ export default function CoverageReport({
 
   const rows = [...coverage.cos].sort(flagsSort);
 
-  const submitAccept = async () => {
-    if (!accepting) return;
-    if (!reason.trim()) {
-      setError("Give a reason for accepting this flag.");
+  const openAccept = (coId: string, flag: FlagKind) => {
+    setAccepting({ co_id: coId, flag });
+    setReason("");
+    setTyping(false);
+    setError(null);
+  };
+
+  // One tap on a preset saves straight away; "Other…" saves the typed text.
+  const saveReason = async (code: string, text: string) => {
+    if (!accepting || saving) return;
+    if (!text.trim()) {
+      setError("Type a reason, or pick one of the options.");
       return;
     }
+    setSaving(true);
     try {
-      await onAcceptFlag({ ...accepting, reason });
+      await onAcceptFlag({ ...accepting, reason: text.trim(), reason_code: code });
     } catch (err) {
       setError(err instanceof Error ? err.message : "The flag could not be accepted.");
       return;
+    } finally {
+      setSaving(false);
     }
+    setTyping(false);
     setAccepting(null);
     setReason("");
     setError(null);
@@ -150,11 +165,7 @@ export default function CoverageReport({
                               <Button
                                 variant="secondary"
                                 className={`${styles.smallAction} ${styles.acceptBtn}`}
-                                onClick={() => {
-                                  setAccepting({ co_id: row.co_id, flag: flag.flag });
-                                  setReason("");
-                                  setError(null);
-                                }}
+                                onClick={() => openAccept(row.co_id, flag.flag)}
                               >
                                 Accept
                               </Button>
@@ -164,35 +175,79 @@ export default function CoverageReport({
                       );
                     })}
                     {accepting?.co_id === row.co_id && (
-                      <span
+                      <div
                         className={styles.acceptForm}
+                        role="group"
+                        aria-label={`Reason to accept ${FLAG_LABELS[accepting.flag]}`}
                         ref={(el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" })}
                       >
-                        <TextField
-                          className={styles.acceptField}
-                          label={`Reason to accept ${FLAG_LABELS[accepting.flag]}`}
-                          autoFocus
-                          value={reason}
-                          onChange={(e) => {
-                            setReason(e.target.value);
-                            setError(null);
-                          }}
-                          placeholder="Tested in the lab exam"
-                        />
-                        <Button className={styles.smallAction} onClick={submitAccept}>
-                          Save
-                        </Button>
+                        <span className={styles.acceptTitle}>
+                          Why accept {FLAG_LABELS[accepting.flag]}?
+                        </span>
+                        <div className={styles.reasonChips}>
+                          {FLAG_REASONS[accepting.flag].map((code) => (
+                            <button
+                              key={code}
+                              type="button"
+                              className={styles.reasonChip}
+                              disabled={saving}
+                              onClick={() => saveReason(code, REASON_LABELS[code])}
+                            >
+                              {REASON_LABELS[code]}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            className={
+                              typing ? `${styles.reasonChip} ${styles.reasonChipOn}` : styles.reasonChip
+                            }
+                            aria-pressed={typing}
+                            disabled={saving}
+                            onClick={() => {
+                              setTyping(true);
+                              setError(null);
+                            }}
+                          >
+                            Other…
+                          </button>
+                        </div>
+                        {typing && (
+                          <div className={styles.otherRow}>
+                            <TextField
+                              className={styles.acceptField}
+                              label="Your reason"
+                              autoFocus
+                              value={reason}
+                              onChange={(e) => {
+                                setReason(e.target.value);
+                                setError(null);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") saveReason(OTHER_REASON, reason);
+                              }}
+                              placeholder="Covered in the mini project"
+                            />
+                            <Button
+                              className={styles.smallAction}
+                              disabled={saving}
+                              onClick={() => saveReason(OTHER_REASON, reason)}
+                            >
+                              Save
+                            </Button>
+                          </div>
+                        )}
                         <Button
                           variant="tertiary"
                           className={styles.smallAction}
                           onClick={() => {
                             setAccepting(null);
+                            setTyping(false);
                             setError(null);
                           }}
                         >
                           Cancel
                         </Button>
-                      </span>
+                      </div>
                     )}
                     {accepting?.co_id === row.co_id && error && (
                       <ErrorNote message={error} className={styles.acceptError} />

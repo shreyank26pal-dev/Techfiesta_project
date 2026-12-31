@@ -9,6 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
 
+from app.core.flag_reasons import FLAG_REASONS, OTHER, REASON_LABELS
 from app.engines.coverage import compute_coverage, leaf_ids
 from app.exporters.word import build_docx
 from app.ml.tagger import suggest_blooms, suggest_cos
@@ -310,6 +311,11 @@ async def unaccept_flag(paper_id: str, co_id: str, flag: str):
 @router.put("/{paper_id}/accepted-flags", response_model=Paper, response_model_by_alias=True)
 async def accept_flag(paper_id: str, body: AcceptedFlag):
     paper = await get_paper(paper_id)
+    if body.reason_code and body.reason_code != OTHER:
+        if body.reason_code not in FLAG_REASONS.get(body.flag, []):
+            raise HTTPException(422, f"'{body.reason_code}' is not a reason offered for this flag.")
+        if not body.reason.strip():
+            body.reason = REASON_LABELS[body.reason_code]
     if not body.reason.strip():
         raise HTTPException(422, "Give a reason for accepting this flag.")
     paper["accepted_flags"] = [

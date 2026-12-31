@@ -97,6 +97,8 @@ export interface AcceptedFlag {
   co_id: string;
   flag: FlagKind;
   reason: string;
+  /** One-tap reason code from flagReasons.ts, or "other" for typed text. */
+  reason_code?: string | null;
 }
 
 export interface Paper {
