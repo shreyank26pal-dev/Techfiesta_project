@@ -154,7 +154,7 @@ export default function PaperStudio() {
     <div className={`${styles.page} page-canvas-bg`}>
       <header className={styles.header}>
         <div className={styles.headerLeft}>
-          <h1 className="type-headline-md">Question paper studio</h1>
+          <h1 className="type-headline-md">Question factory</h1>
           <Badge variant="dot">
             {course.course_code} · {course.outcomes.length} approved COs
           </Badge>

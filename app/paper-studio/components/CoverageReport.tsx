@@ -91,7 +91,9 @@ export default function CoverageReport({
                 <tr
                   key={row.co_id}
                   className={
-                    selected ? `aurora-top ${styles.rowSelectable}` : styles.rowSelectable
+                    selected
+                      ? `${styles.rowSelectable} ${styles.rowSelected}`
+                      : styles.rowSelectable
                   }
                   onClick={() => onSelectCo(row.co_id)}
                   aria-selected={selected}

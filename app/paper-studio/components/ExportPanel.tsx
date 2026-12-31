@@ -119,12 +119,14 @@ export default function ExportPanel({ paper, coverage, onApprove }: ExportPanelP
             {approving ? "Approving…" : "Approve paper"}
           </Button>
         )}
-        <Button variant="secondary" onClick={downloadJson}>
+        <Button variant="secondary" className={styles.downloadBtn} onClick={downloadJson}>
           Download question-to-CO list
         </Button>
         {wordUrl ? (
           <a href={wordUrl}>
-            <Button variant="secondary">Download Word file</Button>
+            <Button variant="secondary" className={styles.downloadBtn}>
+              Download Word file
+            </Button>
           </a>
         ) : (
           <Button variant="secondary" disabled>

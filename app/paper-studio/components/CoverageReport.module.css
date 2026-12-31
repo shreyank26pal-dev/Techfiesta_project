@@ -81,6 +81,25 @@
   background-color: var(--color-surface-low);
 }
 
+/* The CO picked for generating questions: tinted row, accent bar, CO id in accent color. */
+.rowSelected,
+.rowSelected:hover {
+  background-color: var(--color-primary-tint);
+}
+
+.rowSelected td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.rowSelected .coButton {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.rowSelected .coStatement {
+  font-weight: 400;
+}
+
 .coStatement {
   display: block;
   color: var(--color-on-surface-variant);
