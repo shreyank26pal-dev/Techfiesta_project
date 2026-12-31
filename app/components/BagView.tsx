@@ -101,6 +101,19 @@ export default function BagView({
                 </div>
               ) : (
                 <>
+                  {(o.co_code || o.bloom_target_level) && (
+                    <div className="type-label-sm" style={{ opacity: 0.72, marginBottom: 4 }}>
+                      {[
+                        o.co_code,
+                        o.bloom_target_level,
+                        typeof o.quality_score === "number"
+                          ? `${Math.round(o.quality_score * 100)}% quality`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  )}
                   <p className={`type-body-md ${styles.cardBody}`}>
                     {o.statement}
                   </p>

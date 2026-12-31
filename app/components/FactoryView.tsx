@@ -69,7 +69,7 @@ export default function FactoryView({
           })
           .filter((x): x is NonNullable<typeof x> => x !== null)
       : activeOption && activeOption.outcomes.length > 0
-        ? activeOption.outcomes.slice(0, 4).map((o) => ({
+        ? activeOption.outcomes.map((o) => ({
             label: `${o.co_code} · ${o.bloom_target_level}`,
             statement: o.statement,
             hint: o.phrasing_rationale || activeOption.label,

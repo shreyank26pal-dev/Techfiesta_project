@@ -178,9 +178,9 @@ export default function ImportExportModal({
   const [preview, setPreview] = useState<ParsedPreview | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
 
-  const handleDownloadExport = async () => {
+  const handleDownloadExport = async (format: "xlsx" | "md" = "xlsx") => {
     try {
-      const { blob, filename } = await downloadMappingExport(course.course_id, "xlsx");
+      const { blob, filename } = await downloadMappingExport(course.course_id, format);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -191,6 +191,7 @@ export default function ImportExportModal({
     } catch {
       // Fallback to client SpreadsheetML when backend is offline
     }
+    if (format === "md") return;
     const xml = buildSpreadsheetMl(course);
     const blob = new Blob([xml], {
       type: "application/vnd.ms-excel;charset=utf-8",
@@ -258,9 +259,14 @@ export default function ImportExportModal({
         <div className={styles.section}>
           <div className={styles.sectionRow}>
             <h3 className="type-title-md">Export current matrix</h3>
-            <Button variant="secondary" onClick={handleDownloadExport}>
-              Export to Excel
-            </Button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <Button variant="secondary" onClick={() => handleDownloadExport("xlsx")}>
+                Export to Excel
+              </Button>
+              <Button variant="tertiary" onClick={() => handleDownloadExport("md")}>
+                Export Markdown
+              </Button>
+            </div>
           </div>
         </div>
 
