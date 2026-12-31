@@ -8,6 +8,7 @@ import {
 } from "react";
 import Card from "./Card";
 import type { CourseOutcome } from "../data/outcomes";
+import { DEFAULT_COURSE_ID, uploadObeDocument } from "../lib/obeApi";
 import {
   computeTileLayout,
   type CardItem,
@@ -98,6 +99,12 @@ function CardTileIcon({ type }: { type: CardType }) {
 
 export interface TabletopViewProps {
   outcomes: CourseOutcome[];
+  courseId?: string;
+  onInputsChange?: (inputs: {
+    docIds: string[];
+    contextNotes: string[];
+    drafts: string[];
+  }) => void;
 }
 
 /** Inline SVG plus icon for the Base card's "Add to base" button. */
@@ -198,9 +205,17 @@ const UPLOAD_EXTENSIONS: Record<string, AddableCardType> = {
   txt: "txt",
   md: "md",
   docx: "docx",
+  png: "pdf",
+  jpg: "pdf",
+  jpeg: "pdf",
+  webp: "pdf",
 };
 
-export default function TabletopView({ outcomes }: TabletopViewProps) {
+export default function TabletopView({
+  outcomes,
+  courseId = DEFAULT_COURSE_ID,
+  onInputsChange,
+}: TabletopViewProps) {
   const [cards, setCards] = useState<CardItem[]>(DEFAULT_CARDS);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -227,6 +242,21 @@ export default function TabletopView({ outcomes }: TabletopViewProps) {
   const cardIdRef = useRef(0);
   const toastTimerRef = useRef<number | null>(null);
   const [width, setWidth] = useState(0);
+  const [docIdMap, setDocIdMap] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!onInputsChange) return;
+    const docIds = cards
+      .map((c) => docIdMap[c.id])
+      .filter((id): id is string => Boolean(id));
+    const contextNotes = cards
+      .filter((c) => c.type === "textbox" && c.body.trim().length > 0)
+      .map((c) => c.body.trim());
+    const draftTexts = drafts
+      .map((d) => d.text.trim())
+      .filter((t) => t.length > 0);
+    onInputsChange({ docIds, contextNotes, drafts: draftTexts });
+  }, [cards, drafts, docIdMap, onInputsChange]);
 
   useEffect(() => {
     const el = layerRef.current;
@@ -434,34 +464,71 @@ export default function TabletopView({ outcomes }: TabletopViewProps) {
     }
   };
 
-  const handleFilesSelected = () => {
+  const handleFilesSelected = async () => {
     const input = fileInputRef.current;
     if (!input) return;
     const files = Array.from(input.files ?? []);
     // Reset so the same file can be picked again.
     input.value = "";
     const newCards: CardItem[] = [];
+    const uploadedEntries: Array<{ cardId: string; file: File }> = [];
     let invalidMessage: string | null = null;
     for (const file of files) {
       const dot = file.name.lastIndexOf(".");
       const ext = (dot >= 0 ? file.name.slice(dot + 1) : file.name).toLowerCase();
       const type = UPLOAD_EXTENSIONS[ext];
       if (type) {
+        const cardId = nextCardId();
         newCards.push({
-          id: nextCardId(),
+          id: cardId,
           type,
           title: file.name,
-          body: `Uploaded ${ext.toUpperCase()} document.`,
+          body: `Uploading ${ext.toUpperCase()} document...`,
           colSpan: 1,
           rowSpan: 1,
         });
+        uploadedEntries.push({ cardId, file });
       } else if (invalidMessage === null) {
         const label = dot >= 0 ? `.${ext}` : file.name;
-        invalidMessage = `Unsupported file type: ${label} — use PDF, TXT, MD, or DOCX.`;
+        invalidMessage = `Unsupported file type: ${label} — use PDF, TXT, MD, DOCX, or PNG/JPG.`;
       }
     }
     insertCardsAfterBase(newCards);
     if (invalidMessage) showToast(invalidMessage);
+
+    for (const { cardId, file } of uploadedEntries) {
+      try {
+        const uploaded = await uploadObeDocument(courseId, file, "AUTO");
+        setDocIdMap((prev) => ({ ...prev, [cardId]: uploaded.id }));
+        const preview = uploaded.text_preview
+          ? uploaded.text_preview.slice(0, 140)
+          : `Parsed ${uploaded.source_extension.toUpperCase()} (${uploaded.target_destination})`;
+        setCards((prev) =>
+          prev.map((c) =>
+            c.id === cardId
+              ? {
+                  ...c,
+                  body: `${preview} [${uploaded.target_destination} · LLM: ${uploaded.recommended_llm ?? "qwen"}]`,
+                }
+              : c
+          )
+        );
+        showToast(
+          `Routed ${uploaded.original_filename} → ${uploaded.target_destination} (${uploaded.recommended_llm ?? "qwen"})`
+        );
+      } catch (err) {
+        setCards((prev) =>
+          prev.map((c) =>
+            c.id === cardId
+              ? {
+                  ...c,
+                  body: `Local card (backend offline: ${err instanceof Error ? err.message : "upload error"})`,
+                }
+              : c
+          )
+        );
+      }
+    }
   };
 
   const openFilePicker = () => {
@@ -825,7 +892,7 @@ export default function TabletopView({ outcomes }: TabletopViewProps) {
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".pdf,.txt,.md,.docx"
+        accept=".pdf,.txt,.md,.docx,.png,.jpg,.jpeg,.webp"
         className={styles.hiddenInput}
         onChange={handleFilesSelected}
         aria-hidden="true"

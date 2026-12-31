@@ -2,9 +2,8 @@ $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $BackendDir = Join-Path $Root "backend"
-$FrontendDir = Join-Path $Root "frontend"
 
-Write-Host "Starting AcadIQ Backend (http://127.0.0.1:8000/docs) and Frontend (http://localhost:5173)..." -ForegroundColor Cyan
+Write-Host "Starting AcadIQ Backend (http://127.0.0.1:8000/docs) and Team 1 Next.js Frontend (http://localhost:3000)..." -ForegroundColor Cyan
 Write-Host "Press Ctrl+C to stop both servers." -ForegroundColor DarkGray
 
 $backendProc = Start-Process -FilePath "python" `
@@ -15,7 +14,7 @@ $backendProc = Start-Process -FilePath "python" `
 
 $frontendProc = Start-Process -FilePath "npm.cmd" `
     -ArgumentList "run", "dev" `
-    -WorkingDirectory $FrontendDir `
+    -WorkingDirectory $Root `
     -NoNewWindow `
     -PassThru
 

@@ -9,6 +9,7 @@ import styles from "./BagView.module.css";
 export interface BagViewProps {
   outcomes: CourseOutcome[];
   onUpdateOutcome: (id: string, statement: string) => void;
+  onExport?: () => void;
 }
 
 /** Inline SVG pencil icon for the card's "Edit" button. */
@@ -31,7 +32,11 @@ function PencilIcon() {
   );
 }
 
-export default function BagView({ outcomes, onUpdateOutcome }: BagViewProps) {
+export default function BagView({
+  outcomes,
+  onUpdateOutcome,
+  onExport,
+}: BagViewProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
 
@@ -56,7 +61,11 @@ export default function BagView({ outcomes, onUpdateOutcome }: BagViewProps) {
     <section aria-label="Generated course outcomes" className={styles.bag}>
       <header className={styles.header}>
         <h1 className={`type-headline-md ${styles.title}`}>Course outcomes</h1>
-        <Button variant="secondary" className={styles.exportButton}>
+        <Button
+          variant="secondary"
+          className={styles.exportButton}
+          onClick={onExport}
+        >
           Export
         </Button>
       </header>

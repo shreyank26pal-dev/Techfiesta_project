@@ -1,6 +1,9 @@
 export interface CourseOutcome {
   id: string;
   statement: string;
+  co_code?: string;
+  bloom_target_level?: string;
+  quality_score?: number;
 }
 
 export const generatedOutcomes: CourseOutcome[] = [

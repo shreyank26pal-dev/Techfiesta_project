@@ -2,12 +2,14 @@
 
 import { useState, type ChangeEvent } from "react";
 import Button from "../../components/Button";
-import {
-  cellKey,
-  type CourseMatrixRecord,
-  type CourseOutcomeItem,
-  type ProgramOutcomeItem,
+import type {
+  cellKey as cellKeyType,
+  CourseMatrixRecord,
+  CourseOutcomeItem,
+  ProgramOutcomeItem,
 } from "../types";
+import { cellKey } from "../types";
+import { downloadMappingExport } from "../../lib/obeApi";
 import styles from "./ImportExportModal.module.css";
 
 export interface ImportExportModalProps {
@@ -176,7 +178,19 @@ export default function ImportExportModal({
   const [preview, setPreview] = useState<ParsedPreview | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
 
-  const handleDownloadExport = () => {
+  const handleDownloadExport = async () => {
+    try {
+      const { blob, filename } = await downloadMappingExport(course.course_id, "xlsx");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    } catch {
+      // Fallback to client SpreadsheetML when backend is offline
+    }
     const xml = buildSpreadsheetMl(course);
     const blob = new Blob([xml], {
       type: "application/vnd.ms-excel;charset=utf-8",

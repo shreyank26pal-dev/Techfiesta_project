@@ -1,8 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Button from "../components/Button";
 import WorkspaceRail from "../components/WorkspaceRail";
+import {
+  aiSuggestMapping,
+  approveMappingMatrix,
+  fetchMappingCourses,
+  importMappingMatrix,
+  returnMappingMatrix,
+  saveMappingCells,
+  submitMappingForHod,
+} from "../lib/obeApi";
 import CoursePicker from "./components/CoursePicker";
 import ImportExportModal from "./components/ImportExportModal";
 import MappingGrid from "./components/MappingGrid";
@@ -17,13 +26,14 @@ import {
   type CellValue,
   type CourseMatrixRecord,
   type CourseOutcomeItem,
-  type MappingCell,
   type ProgramOutcomeItem,
+  type UserRole,
 } from "./types";
 import { validateCourseMatrix } from "./validation";
 
 export default function CoPoMappingPage() {
   const [courses, setCourses] = useState<CourseMatrixRecord[]>(INITIAL_COURSES);
+  const [actorRole, setActorRole] = useState<UserRole>("FACULTY");
   const academicYears = useMemo(
     () => Array.from(new Set(courses.map((c) => c.academic_year))),
     [courses]
@@ -43,11 +53,43 @@ export default function CoPoMappingPage() {
   // Screen 6 modals
   const [showImportExport, setShowImportExport] = useState(false);
 
-  // Screen 8 loading / error / empty simulation states
-  const [coursesLoading, setCoursesLoading] = useState(false);
+  // Screen 8 loading / error / workflow states
+  const [coursesLoading, setCoursesLoading] = useState(true);
   const [coursesError, setCoursesError] = useState<string | null>(null);
   const [aiGenerating, setAiGenerating] = useState(false);
   const [gridError, setGridError] = useState<string | null>(null);
+  const [workflowBusy, setWorkflowBusy] = useState(false);
+
+  const loadCourses = useCallback(async () => {
+    setCoursesLoading(true);
+    setCoursesError(null);
+    try {
+      const apiCourses = await fetchMappingCourses(actorRole);
+      if (apiCourses.length > 0) {
+        // Put guru-ui courses first, preserve legacy course-cs301 if needed
+        const preferred = apiCourses.filter((c) => c.course_id !== "course-cs301");
+        const finalCourses = preferred.length > 0 ? preferred : apiCourses;
+        setCourses(finalCourses);
+        setSelectedCourseId((prev) =>
+          prev && finalCourses.some((c) => c.course_id === prev)
+            ? prev
+            : finalCourses[0].course_id
+        );
+      }
+    } catch (err) {
+      setCoursesError(
+        err instanceof Error
+          ? `Using offline mock data (backend unavailable: ${err.message})`
+          : "Using offline mock data"
+      );
+    } finally {
+      setCoursesLoading(false);
+    }
+  }, [actorRole]);
+
+  useEffect(() => {
+    loadCourses();
+  }, [loadCourses]);
 
   const activeCourse = useMemo(
     () => courses.find((c) => c.course_id === selectedCourseId) ?? null,
@@ -68,6 +110,12 @@ export default function CoPoMappingPage() {
     );
   }, [activeCourse]);
 
+  const replaceCourseRecord = (updated: CourseMatrixRecord) => {
+    setCourses((prev) =>
+      prev.map((c) => (c.course_id === updated.course_id ? updated : c))
+    );
+  };
+
   const updateCourse = (
     courseId: string,
     updater: (course: CourseMatrixRecord) => CourseMatrixRecord
@@ -80,6 +128,7 @@ export default function CoPoMappingPage() {
   const handleSelectCourse = (courseId: string) => {
     setSelectedCourseId(courseId);
     setShowPicker(false);
+    setGridError(null);
     const target = courses.find((c) => c.course_id === courseId);
     if (target && target.cos[0] && target.pos[0]) {
       setFocusedCoord({
@@ -102,7 +151,9 @@ export default function CoPoMappingPage() {
     const existing = activeCourse.cells[key];
     if (!existing) return false;
 
-    updateCourse(activeCourse.course_id, (c) => ({
+    const courseId = activeCourse.course_id;
+    setGridError(null);
+    updateCourse(courseId, (c) => ({
       ...c,
       cells: {
         ...c.cells,
@@ -113,6 +164,16 @@ export default function CoPoMappingPage() {
         },
       },
     }));
+
+    saveMappingCells(
+      courseId,
+      [{ co_id: coId, po_id: poId, value: nextValue, source: nextSource }],
+      actorRole
+    )
+      .then((updated) => replaceCourseRecord(updated))
+      .catch((err) =>
+        setGridError(err instanceof Error ? err.message : "Failed to save cell.")
+      );
     return true;
   };
 
@@ -122,7 +183,9 @@ export default function CoPoMappingPage() {
     const existing = activeCourse.cells[key];
     if (!existing) return;
 
-    updateCourse(activeCourse.course_id, (c) => ({
+    const courseId = activeCourse.course_id;
+    setGridError(null);
+    updateCourse(courseId, (c) => ({
       ...c,
       cells: {
         ...c.cells,
@@ -132,6 +195,12 @@ export default function CoPoMappingPage() {
         },
       },
     }));
+
+    saveMappingCells(courseId, [{ co_id: coId, po_id: poId, notes }], actorRole)
+      .then((updated) => replaceCourseRecord(updated))
+      .catch((err) =>
+        setGridError(err instanceof Error ? err.message : "Failed to save notes.")
+      );
   };
 
   const handleAcceptAi = (coId: string, poId: string) => {
@@ -139,20 +208,33 @@ export default function CoPoMappingPage() {
     const key = cellKey(coId, poId);
     const existing = activeCourse.cells[key];
     if (!existing) return;
-    updateCourse(activeCourse.course_id, (c) => ({
+
+    const courseId = activeCourse.course_id;
+    setGridError(null);
+    updateCourse(courseId, (c) => ({
       ...c,
       cells: {
         ...c.cells,
         [key]: {
           ...existing,
           value: existing.ai_value,
-          source: "manual",
+          source: "ai",
         },
       },
     }));
+
+    saveMappingCells(
+      courseId,
+      [{ co_id: coId, po_id: poId, accept_ai: true, source: "ai" }],
+      actorRole
+    )
+      .then((updated) => replaceCourseRecord(updated))
+      .catch((err) =>
+        setGridError(err instanceof Error ? err.message : "Failed to apply suggestion.")
+      );
   };
 
-  const handleConfirmImport = (
+  const handleConfirmImport = async (
     cos: CourseOutcomeItem[],
     pos: ProgramOutcomeItem[]
   ) => {
@@ -160,46 +242,90 @@ export default function CoPoMappingPage() {
     setAiGenerating(true);
     setGridError(null);
 
-    // Simulate async AI suggestion generation after Excel import
-    setTimeout(() => {
-      const nextCells: Record<string, MappingCell> = {};
-      cos.forEach((co, rIdx) => {
-        pos.forEach((po, cIdx) => {
-          const aiVal: Exclude<CellValue, null> =
-            (rIdx + cIdx) % 4 === 0
-              ? "3"
-              : (rIdx + cIdx) % 3 === 0
-                ? "2"
-                : (rIdx + cIdx) % 5 === 0
-                  ? "NA"
-                  : "1";
-          nextCells[cellKey(co.co_id, po.po_id)] = {
-            co_id: co.co_id,
-            co_text: co.co_text,
-            bloom_level: co.bloom_level,
-            po_id: po.po_id,
-            value: aiVal,
-            source: "ai",
-            ai_value: aiVal,
-            rationale: `Baseline rubric match (${aiVal === "NA" ? "N/A" : `level ${aiVal}`}) for ${co.co_id} (${co.bloom_level}) and ${po.po_id} (${po.short_name}).`,
-            notes: "",
-            validation_flags: [],
-          };
-        });
-      });
-
-      updateCourse(activeCourse.course_id, (c) => ({
-        ...c,
-        status: "Draft",
+    try {
+      const updated = await importMappingMatrix(
+        activeCourse.course_id,
         cos,
         pos,
-        cells: nextCells,
-      }));
-      if (cos[0] && pos[0]) {
-        setFocusedCoord({ coId: cos[0].co_id, poId: pos[0].po_id });
+        actorRole
+      );
+      replaceCourseRecord(updated);
+      if (updated.cos[0] && updated.pos[0]) {
+        setFocusedCoord({
+          coId: updated.cos[0].co_id,
+          poId: updated.pos[0].po_id,
+        });
       }
+    } catch (err) {
+      setGridError(err instanceof Error ? err.message : "Import failed.");
+    } finally {
       setAiGenerating(false);
-    }, 1100);
+    }
+  };
+
+  const handleRunAiSuggest = async () => {
+    if (!activeCourse || isReadOnly) return;
+    setAiGenerating(true);
+    setGridError(null);
+    try {
+      const updated = await aiSuggestMapping(activeCourse.course_id, false, actorRole);
+      replaceCourseRecord(updated);
+    } catch (err) {
+      setGridError(err instanceof Error ? err.message : "AI suggest failed.");
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const handleSubmitHod = async () => {
+    if (!activeCourse) return;
+    setWorkflowBusy(true);
+    setGridError(null);
+    try {
+      const updated = await submitMappingForHod(activeCourse.course_id, actorRole);
+      replaceCourseRecord(updated);
+    } catch (err) {
+      setGridError(err instanceof Error ? err.message : "Submit failed.");
+    } finally {
+      setWorkflowBusy(false);
+    }
+  };
+
+  const handleApproveHod = async () => {
+    if (!activeCourse) return;
+    setWorkflowBusy(true);
+    setGridError(null);
+    try {
+      const updated = await approveMappingMatrix(activeCourse.course_id, "HOD");
+      replaceCourseRecord(updated);
+    } catch (err) {
+      setGridError(err instanceof Error ? err.message : "Approval failed.");
+    } finally {
+      setWorkflowBusy(false);
+    }
+  };
+
+  const handleReturnHod = async () => {
+    if (!activeCourse) return;
+    const comment = window.prompt(
+      "Enter HoD revision comment for returning this matrix to Draft:",
+      "Please review PO alignment and add notes for overrides."
+    );
+    if (!comment || !comment.trim()) return;
+    setWorkflowBusy(true);
+    setGridError(null);
+    try {
+      const updated = await returnMappingMatrix(
+        activeCourse.course_id,
+        comment.trim(),
+        "HOD"
+      );
+      replaceCourseRecord(updated);
+    } catch (err) {
+      setGridError(err instanceof Error ? err.message : "Return failed.");
+    } finally {
+      setWorkflowBusy(false);
+    }
   };
 
   const focusedCell = useMemo(() => {
@@ -233,6 +359,11 @@ export default function CoPoMappingPage() {
             <h1 className={`type-title-lg ${styles.courseTitle}`}>
               {activeCourse ? activeCourse.course_title : "CO–PO/PSO Mapping"}
             </h1>
+            {activeCourse && (
+              <span className="type-label-sm" style={{ opacity: 0.72 }}>
+                {activeCourse.status}
+              </span>
+            )}
             <Button
               variant="secondary"
               onClick={() => setShowPicker((prev) => !prev)}
@@ -242,30 +373,87 @@ export default function CoPoMappingPage() {
           </div>
 
           {activeCourse && (
-            <Button
-              variant="secondary"
-              onClick={() => setShowImportExport(true)}
-              aria-label="Import or Export"
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                style={{ marginRight: 6, verticalAlign: "-2px" }}
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <Button
+                variant="tertiary"
+                onClick={() =>
+                  setActorRole((r) => (r === "FACULTY" ? "HOD" : "FACULTY"))
+                }
               >
-                <path d="M7 16V4m0 0L3 8m4-4l4 4" />
-                <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
-              </svg>
-              Import / Export
-            </Button>
+                Role: {actorRole}
+              </Button>
+
+              {activeCourse.status === "Draft" && (
+                <>
+                  <Button
+                    variant="secondary"
+                    onClick={handleRunAiSuggest}
+                    disabled={aiGenerating || workflowBusy}
+                  >
+                    {aiGenerating ? "Suggesting…" : "AI Suggest"}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    onClick={handleSubmitHod}
+                    disabled={workflowBusy || aiGenerating}
+                  >
+                    Submit to HoD
+                  </Button>
+                </>
+              )}
+
+              {actorRole === "HOD" &&
+                (activeCourse.status === "Submitted" ||
+                  activeCourse.status === "Approved") && (
+                  <>
+                    <Button
+                      variant="primary"
+                      onClick={handleApproveHod}
+                      disabled={workflowBusy}
+                    >
+                      Approve & Lock
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={handleReturnHod}
+                      disabled={workflowBusy}
+                    >
+                      Return to Draft
+                    </Button>
+                  </>
+                )}
+
+              <Button
+                variant="secondary"
+                onClick={() => setShowImportExport(true)}
+                aria-label="Import or Export"
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  style={{ marginRight: 6, verticalAlign: "-2px" }}
+                >
+                  <path d="M7 16V4m0 0L3 8m4-4l4 4" />
+                  <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+                </svg>
+                Import / Export
+              </Button>
+            </div>
           )}
         </header>
+
+        {activeCourse?.hod_comment && (
+          <div role="status" className="type-body-md" style={{ color: "#9a3412" }}>
+            HoD Revision Note: {activeCourse.hod_comment}
+          </div>
+        )}
 
         {showPicker && (
           <CoursePicker
@@ -277,10 +465,7 @@ export default function CoPoMappingPage() {
             onSelectCourse={handleSelectCourse}
             loading={coursesLoading}
             error={coursesError}
-            onRetry={() => {
-              setCoursesError(null);
-              setCoursesLoading(false);
-            }}
+            onRetry={loadCourses}
           />
         )}
 
@@ -291,7 +476,10 @@ export default function CoPoMappingPage() {
               readOnly={isReadOnly}
               aiGenerating={aiGenerating}
               error={gridError}
-              onRetry={() => setGridError(null)}
+              onRetry={() => {
+                setGridError(null);
+                loadCourses();
+              }}
               focusedCoord={focusedCoord}
               onFocusCell={(coId, poId) => {
                 setFocusedCoord({ coId, poId });

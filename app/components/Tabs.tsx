@@ -5,6 +5,7 @@ import styles from "./Tabs.module.css";
 
 export interface TabsProps {
   items: { value: string; label: string }[];
+  value?: string;
   defaultValue?: string;
   ariaLabel: string;
   className?: string;
@@ -13,12 +14,14 @@ export interface TabsProps {
 
 export default function Tabs({
   items,
+  value,
   defaultValue,
   ariaLabel,
   className,
   onValueChange,
 }: TabsProps) {
   const [selected, setSelected] = useState(defaultValue ?? items[0]?.value);
+  const current = value ?? selected;
 
   return (
     <div
@@ -31,9 +34,9 @@ export default function Tabs({
           key={item.value}
           type="button"
           role="tab"
-          aria-selected={selected === item.value}
+          aria-selected={current === item.value}
           className={
-            selected === item.value ? `${styles.tab} ${styles.tabSelected}` : styles.tab
+            current === item.value ? `${styles.tab} ${styles.tabSelected}` : styles.tab
           }
           onClick={() => {
             setSelected(item.value);
