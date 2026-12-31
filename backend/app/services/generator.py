@@ -37,12 +37,30 @@ CACHE_COLL = "ai_cache"
 
 
 # ---------------------------------------------------------------- prompts
+# Typical command verbs per level: small models follow these far better than
+# the level name alone, which is what made every CO come out at one level.
+BLOOM_VERBS = {
+    1: "define, list, state, name",
+    2: "explain, describe, summarise, illustrate with an example",
+    3: "apply, solve, compute, calculate for given data",
+    4: "analyse, compare, differentiate, examine",
+    5: "evaluate, justify, critique, recommend with reasons",
+    6: "design, develop, propose, construct",
+}
+
+
+def level_line(level: int) -> str:
+    return f"Bloom's level: {BLOOM[level]} (use a verb like: {BLOOM_VERBS[level]})\n"
+
+
 def prompt_new(course: dict, co: dict, marks: int) -> str:
-    """Prompt 1. Must stay identical to the training layout (plan section 7)."""
+    """Prompt 1. The verb hint after the level was added once the team locked
+    plain qwen3.5:4b (no fine-tune); if a fine-tuned model is used again,
+    retrain with this layout or drop the hint."""
     return (
         f"Course: {course['course_title']}\n"
         f"CO: {co['co_id']} - {co['statement']}\n"
-        f"Bloom's level: {BLOOM[co['blooms_level']]}\n"
+        f"{level_line(co['blooms_level'])}"
         f"Marks: {marks}\n"
         f"Syllabus topics: {', '.join(co['topics'])}\n"
         f"Write one exam question."
@@ -55,7 +73,7 @@ def prompt_modify(course: dict, co: dict, marks: int, question: str, teacher_pro
         "You rewrite exam questions for engineering courses.\n\n"
         f"Course: {course['course_title']}\n"
         f"CO: {co['co_id']} - {co['statement']}\n"
-        f"Bloom's level: {BLOOM[co['blooms_level']]}\n"
+        f"{level_line(co['blooms_level'])}"
         f"Marks: {marks}\n"
         f"Syllabus topics: {', '.join(co['topics'])}\n"
         f"Question: {question}{extra}\n\n"
@@ -86,7 +104,7 @@ def prompt_gemini(course, co, marks, bank, rejected, teacher_prompt, n_new) -> s
         "You write exam questions for engineering courses.\n\n"
         f"Course: {course['course_title']}\n"
         f"CO: {co['co_id']} - {co['statement']}\n"
-        f"Bloom's level: {BLOOM[co['blooms_level']]}\n"
+        f"{level_line(co['blooms_level'])}"
         f"Marks: {marks}\n"
         f"Syllabus topics: {', '.join(co['topics'])}\n"
         f"Teacher's request (may be empty): {teacher_prompt}\n"
@@ -410,6 +428,7 @@ async def make_options(
         {
             "course_id": course.get("_id"),
             "co_id": co["co_id"],
+            "blooms_level": co["blooms_level"],
             "marks": marks,
             "prompt": teacher_prompt,
             "paper_texts": sorted(paper_texts),

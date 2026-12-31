@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Button from "../../components/Button";
 import * as api from "../api";
-import type { JustificationCard, Paper, QuestionOption } from "../types";
+import type { CourseVersion, JustificationCard, Paper, QuestionOption } from "../types";
 import { BLOOMS_NAMES, slotLabels } from "../types";
 import { ErrorNote, SelectField, TextAreaField } from "./fields";
 import styles from "./OptionsPanel.module.css";
@@ -16,6 +16,7 @@ interface PanelOption extends QuestionOption {
 }
 
 interface OptionsPanelProps {
+  course: CourseVersion;
   paper: Paper;
   selectedCoId: string | null;
   onAdd: (qid: string, option: QuestionOption) => Promise<void>;
@@ -28,7 +29,11 @@ const SOURCE_LABELS: Record<QuestionOption["source"], string> = {
   uploaded: "Uploaded",
 };
 
-export default function OptionsPanel({ paper, selectedCoId, onAdd }: OptionsPanelProps) {
+export default function OptionsPanel({ course, paper, selectedCoId, onAdd }: OptionsPanelProps) {
+  // CO and Bloom's level are independent: start at the CO's own level, but the
+  // teacher can ask for any level (the panel remounts when the CO changes).
+  const coLevel = course.outcomes.find((o) => o.co_id === selectedCoId)?.blooms_level ?? 3;
+  const [level, setLevel] = useState<number>(coLevel);
   const [options, setOptions] = useState<PanelOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +75,7 @@ export default function OptionsPanel({ paper, selectedCoId, onAdd }: OptionsPane
     generationRef.current += 1;
     const generation = generationRef.current;
     try {
-      const fresh = await api.requestOptions(selectedCoId, targetMarks, rejectedRef.current);
+      const fresh = await api.requestOptions(selectedCoId, targetMarks, rejectedRef.current, level);
       if (generationRef.current !== generation) return;
       setOptions(
         fresh.map((o) => ({
@@ -132,6 +137,18 @@ export default function OptionsPanel({ paper, selectedCoId, onAdd }: OptionsPane
             <option key={qid} value={qid}>
               {labels[qid] ?? qid} · {paper.questions[qid].marks} marks
               {paper.questions[qid].text === null ? " · empty" : ""}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label="Bloom's level"
+          value={level}
+          onChange={(e) => setLevel(Number(e.target.value))}
+        >
+          {[1, 2, 3, 4, 5, 6].map((l) => (
+            <option key={l} value={l}>
+              L{l} {BLOOMS_NAMES[l]}
+              {l === coLevel ? " (CO's level)" : ""}
             </option>
           ))}
         </SelectField>

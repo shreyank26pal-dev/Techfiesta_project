@@ -179,6 +179,9 @@ class OptionsRequest(_Model):
     rejected: list[str] = []
     teacher_prompt: str = ""
     regenerate: bool = False
+    # Bloom's level to write at. Empty = the CO's own level. Any CO can be
+    # tested at any level (e.g. CO3 at L2 for a short question, L4 for a long one).
+    blooms_level: Optional[int] = Field(default=None, ge=1, le=6)
 
 
 class AlignRequest(_Model):

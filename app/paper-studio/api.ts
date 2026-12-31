@@ -90,8 +90,9 @@ export function requestOptions(
   coId: string,
   marks: number,
   rejectedTexts: string[],
+  bloomsLevel?: number,
 ): Promise<QuestionOption[]> {
-  if (USE_MOCK) return mock.requestOptions(coId, marks, rejectedTexts);
+  if (USE_MOCK) return mock.requestOptions(coId, marks, rejectedTexts, bloomsLevel);
   return http<QuestionOption[]>(`/factory/options`, {
     method: "POST",
     body: JSON.stringify({
@@ -99,6 +100,7 @@ export function requestOptions(
       co_id: coId,
       marks,
       rejected: rejectedTexts,
+      blooms_level: bloomsLevel ?? null,
     }),
   });
 }

@@ -21,6 +21,10 @@ async def options(body: OptionsRequest):
     co = next((o for o in course["outcomes"] if o["co_id"] == body.co_id), None)
     if co is None:
         raise HTTPException(422, f"{body.co_id} is not a CO of this course.")
+    if body.blooms_level:
+        # Prompts, option labels, level warnings and cards all read co["blooms_level"],
+        # so one override makes the requested level apply everywhere.
+        co = {**co, "blooms_level": body.blooms_level}
     paper_texts = [q["text"] for q in paper["questions"].values() if q.get("text")]
     bank = await bank_for_co(course["_id"], body.co_id)
     try:

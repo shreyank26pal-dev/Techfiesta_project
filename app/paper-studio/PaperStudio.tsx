@@ -236,6 +236,7 @@ export default function PaperStudio() {
           {/* key: picking another CO resets the panel, so stale options never linger. */}
           <OptionsPanel
             key={selectedCoId ?? "none"}
+            course={course}
             paper={paper}
             selectedCoId={selectedCoId}
             onAdd={handleAddOption}

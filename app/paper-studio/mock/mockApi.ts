@@ -248,6 +248,7 @@ export async function requestOptions(
   coId: string,
   marks: number,
   rejectedTexts: string[],
+  bloomsLevel?: number,
 ): Promise<QuestionOption[]> {
   await sleep(900);
   const count = generationCount.get(coId) ?? 0;
@@ -261,7 +262,8 @@ export async function requestOptions(
 
   const options: QuestionOption[] = [];
   const variant = (i: number) => VARIANTS[(count + i) % VARIANTS.length];
-  const levelName = BLOOMS_NAMES[co.blooms_level] ?? "Apply";
+  const level = bloomsLevel ?? co.blooms_level;
+  const levelName = BLOOMS_NAMES[level] ?? "Apply";
 
   const newTexts = [
     `${levelName} ${co.topics[0].toLowerCase()} ${variant(0)}, and justify your conclusion.`,
@@ -279,7 +281,7 @@ export async function requestOptions(
       text,
       marks,
       co_id: coId,
-      blooms_level: co.blooms_level,
+      blooms_level: level,
       written_by: fromFallback ? "gemini" : "qwen-finetuned",
       card: null,
       warnings: [],
@@ -298,7 +300,7 @@ export async function requestOptions(
       text: i === 0 ? text : `${text.replace(/\.$/, "")}, ${variant(3)}.`,
       marks,
       co_id: coId,
-      blooms_level: co.blooms_level,
+      blooms_level: level,
       written_by: fromFallback ? "gemini" : "qwen",
       card: null,
       warnings: i === 1 ? ["Check the level"] : [],

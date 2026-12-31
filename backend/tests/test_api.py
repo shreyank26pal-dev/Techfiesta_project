@@ -185,3 +185,37 @@ def test_start_empty_draft_clears_questions(client):
     assert paper["sections"] == before["sections"]  # the pattern stays
     assert {k: q["marks"] for k, q in paper["questions"].items()} == \
            {k: q["marks"] for k, q in before["questions"].items()}
+
+
+def test_level_is_independent_of_co(client, monkeypatch):
+    """CO3 is L4 in the course, but the teacher can ask for any level."""
+    seen = []
+    texts = iter([
+        "Explain the critical section problem with an example.",
+        "Describe the role of a semaphore in process synchronization.",
+        "Explain how monitors differ from semaphores with one example.",
+        "Design a deadlock-free solution for the readers-writers problem using semaphores.",
+        "Develop a monitor-based solution for the bounded buffer problem.",
+        "Propose a resource ordering scheme that prevents deadlock and justify it.",
+        "Rewrite one", "Rewrite two", "Rewrite three", "Rewrite four",
+    ])
+
+    async def fake(model, messages, *, json_schema=None, temperature=0.7, max_tokens=400, **kw):
+        seen.append(messages[-1]["content"])
+        return next(texts)
+
+    monkeypatch.setattr(generator, "ollama_chat", fake)
+    url = "/api/v1/factory/options"
+    low = client.post(url, json={"paper_id": "paper_001", "co_id": "CO3", "marks": 10, "blooms_level": 2})
+    assert low.status_code == 200, low.text
+    assert {o["blooms_level"] for o in low.json()} == {2}
+    assert "Bloom's level: Understand" in seen[0]
+
+    high = client.post(url, json={"paper_id": "paper_001", "co_id": "CO3", "marks": 10, "blooms_level": 6})
+    assert high.status_code == 200, high.text
+    assert {o["blooms_level"] for o in high.json()} == {6}
+    assert any("Bloom's level: Create" in p for p in seen[3:])
+
+    # levels outside L1-L6 are refused
+    assert client.post(url, json={"paper_id": "paper_001", "co_id": "CO3", "marks": 10,
+                                  "blooms_level": 9}).status_code == 422
