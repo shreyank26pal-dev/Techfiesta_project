@@ -166,6 +166,9 @@ export function upsertCourseOutcomes(
     co_code: string;
     statement: string;
     bloom_target_level?: string;
+    quality_score?: number;
+    quality_feedback?: Record<string, unknown>;
+    older_attainment_pct?: number | null;
     status?: "AI_SUGGESTED" | "APPROVED" | "DRAFT_LOCKED";
   }>
 ): Promise<ApiCourseOutcome[]> {
@@ -173,6 +176,50 @@ export function upsertCourseOutcomes(
     method: "PUT",
     body: JSON.stringify({ outcomes }),
   });
+}
+
+export interface CoDiagnoseOutcome {
+  co_code: string;
+  statement: string;
+  bloom_target_level: string;
+  bloom_tier: number;
+  quality_score: number;
+  highlights?: Array<{
+    start: number;
+    end: number;
+    text: string;
+    kind: string;
+    tooltip?: string;
+    suggested_replacement?: string | null;
+  }>;
+  flags?: Array<{
+    code: string;
+    severity: "WARNING" | "INFO" | string;
+    message: string;
+  }>;
+}
+
+export interface CoDiagnoseResponse {
+  course_id: string;
+  bloom_progression: {
+    levels?: number[];
+    is_climbing?: boolean;
+    warning?: string | null;
+  };
+  outcomes: CoDiagnoseOutcome[];
+}
+
+export function diagnoseCoDrafts(
+  courseId: string,
+  outcomes: Array<{ co_code: string; statement: string }>
+): Promise<CoDiagnoseResponse> {
+  return apiFetch<CoDiagnoseResponse>(
+    `/obe/courses/${courseId}/co-setting/diagnose`,
+    {
+      method: "POST",
+      body: JSON.stringify({ outcomes }),
+    }
+  );
 }
 
 export async function uploadObeDocument(

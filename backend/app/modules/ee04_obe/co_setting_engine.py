@@ -375,6 +375,17 @@ def generate_co_setting_session(
                     {"co_code": "CO5", "statement": "Evaluate hashing and graph routing trade-offs for production backends.", "bloom_target_level": "L5_EVALUATE", "phrasing_rationale": "Targets L5 Evaluate against real engineering metrics."},
                 ],
             },
+            {
+                "option_id": "opt-foundations",
+                "label": "Option C · Repository & Exam Focus",
+                "outcomes": [
+                    {"co_code": "CO1", "statement": "Identify linear data structure operations and their time-complexity notation.", "bloom_target_level": "L1_REMEMBER", "phrasing_rationale": "Starts at L1 Remember with directly testable definitions."},
+                    {"co_code": "CO2", "statement": "Explain linked list traversal and dynamic memory allocation behavior.", "bloom_target_level": "L2_UNDERSTAND", "phrasing_rationale": "Uses L2 Explain for conceptual understanding."},
+                    {"co_code": "CO3", "statement": "Implement stack and queue operations for expression evaluation.", "bloom_target_level": "L3_APPLY", "phrasing_rationale": "Measurable L3 Apply framing tied to lab exercises."},
+                    {"co_code": "CO4", "statement": "Analyze tree traversal orders and heap balancing properties.", "bloom_target_level": "L4_ANALYZE", "phrasing_rationale": "Tests L4 Analyze comparison of traversal behavior."},
+                    {"co_code": "CO5", "statement": "Design a hashed lookup and graph traversal solution for a repository index.", "bloom_target_level": "L6_CREATE", "phrasing_rationale": "Capstone L6 Create outcome."},
+                ],
+            },
         ]
     }
 
@@ -386,6 +397,17 @@ def generate_co_setting_session(
         has_images_or_diagrams=has_diagrams,
         images_b64=diagram_previews_b64,
     )
+    option_models = list(generated.options)
+    if len(option_models) < 3:
+        seen_ids = {opt.option_id for opt in option_models}
+        for fb in fallback["options"]:
+            if len(option_models) >= 3:
+                break
+            if fb["option_id"] in seen_ids:
+                continue
+            option_models.append(_GeneratedOption.model_validate(fb))
+            seen_ids.add(fb["option_id"])
+    generated.options = option_models
 
     routing_dict = {
         "model_used": routing_info.model_used,
