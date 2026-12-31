@@ -22,6 +22,7 @@ import type {
   Paper,
   Question,
   QuestionOption,
+  SectionChild,
   SuggestedQuestion,
 } from "../types";
 import { BLOOMS_NAMES } from "../types";
@@ -30,7 +31,11 @@ export interface SetupSectionInput {
   name: string;
   attempt: number;
   question_count: number;
-  marks_per_question: number;
+  /** Marks per question: a single number, or sub-part marks via `parts`. */
+  marks_per_question?: number;
+  parts?: number[];
+  /** Questions are paired (Q1 OR Q2); a student answers one per pair. */
+  or_pairs?: boolean;
 }
 
 export interface SetupInput {
@@ -72,15 +77,27 @@ export async function setupPaper(input: SetupInput): Promise<Paper> {
   if (input.cos_tested.length === 0) {
     throw new Error("Tick at least one CO for this paper.");
   }
+  const resolved: number[][] = [];
   for (const section of input.sections) {
-    if (section.attempt < 1 || section.attempt > section.question_count) {
+    const parts = section.parts ?? (section.marks_per_question ? [section.marks_per_question] : null);
+    if (!parts || parts.length === 0) {
+      throw new Error(`Section ${section.name}: give marks per question, e.g. 10, or 3+2 for sub-parts.`);
+    }
+    if (section.or_pairs) {
+      if (section.question_count % 2 !== 0) {
+        throw new Error(`Section ${section.name}: OR pairs need an even number of questions.`);
+      }
+    } else if (section.attempt < 1 || section.attempt > section.question_count) {
       throw new Error(
         `Section ${section.name}: students must attempt between 1 and ${section.question_count} questions.`,
       );
     }
+    resolved.push(parts);
   }
+  const total = (parts: number[]) => parts.reduce((a, b) => a + b, 0);
   const attempted = input.sections.reduce(
-    (sum, s) => sum + s.attempt * s.marks_per_question,
+    (sum, s, i) =>
+      sum + (s.or_pairs ? s.question_count / 2 : s.attempt) * total(resolved[i]),
     0,
   );
   if (attempted !== input.total_marks) {
@@ -95,40 +112,66 @@ export async function setupPaper(input: SetupInput): Promise<Paper> {
     );
   }
 
-  const sameShape =
-    JSON.stringify(input.sections) ===
-    JSON.stringify(
-      state.paper.sections.map((s) => ({
-        name: s.name,
-        attempt: s.attempt,
-        question_count: s.children.length,
-        marks_per_question: state.paper.questions[s.children[0]]?.marks ?? 0,
-      })),
-    );
-
-  const questions: Paper["questions"] = {};
+  let questions: Paper["questions"] = {};
   const sections: Paper["sections"] = [];
   let qNo = 1;
-  for (const section of input.sections) {
-    const children: string[] = [];
-    for (let i = 0; i < section.question_count; i += 1) {
+  const blankQ = (marks: number): Question => ({
+    text: null,
+    marks,
+    co_id: null,
+    blooms_level: null,
+    tags_confirmed: false,
+    source: null,
+    card: null,
+  });
+  const buildQuestion = (parts: number[]): SectionChild => {
+    if (parts.length === 1) {
       const qid = `Q${qNo}`;
-      questions[qid] = sameShape
-        ? state.paper.questions[qid]
-        : {
-            text: null,
-            marks: section.marks_per_question,
-            co_id: null,
-            blooms_level: null,
-            tags_confirmed: false,
-            source: null,
-            card: null,
-          };
-      children.push(qid);
       qNo += 1;
+      questions[qid] = blankQ(parts[0]);
+      return qid;
     }
-    sections.push({ name: section.name, attempt: section.attempt, children });
-  }
+    const label = `Q${qNo}`;
+    const ids = parts.map((m, i) => {
+      const qid = `Q${qNo}${String.fromCharCode(97 + i)}`;
+      questions[qid] = blankQ(m);
+      return qid;
+    });
+    qNo += 1;
+    return { label, children: ids };
+  };
+  const lbl = (c: SectionChild) => (typeof c === "string" ? c : c.label);
+
+  input.sections.forEach((section, i) => {
+    const children: SectionChild[] = [];
+    let attempt = section.attempt;
+    if (section.or_pairs) {
+      for (let p = 0; p < section.question_count / 2; p += 1) {
+        const first = buildQuestion(resolved[i]);
+        const second = buildQuestion(resolved[i]);
+        children.push({
+          label: `${lbl(first)} / ${lbl(second)}`,
+          attempt: 1,
+          children: [first, second],
+        });
+      }
+      attempt = children.length;
+    } else {
+      for (let q = 0; q < section.question_count; q += 1) {
+        children.push(buildQuestion(resolved[i]));
+      }
+    }
+    sections.push({ name: section.name, attempt, children });
+  });
+
+  // The same pattern as before keeps the questions.
+  const sameShape =
+    JSON.stringify(sections) === JSON.stringify(state.paper.sections) &&
+    JSON.stringify(Object.fromEntries(Object.entries(questions).map(([k, v]) => [k, v.marks]))) ===
+      JSON.stringify(
+        Object.fromEntries(Object.entries(state.paper.questions).map(([k, v]) => [k, v.marks])),
+      );
+  if (sameShape) questions = state.paper.questions;
 
   state.paper = {
     ...state.paper,

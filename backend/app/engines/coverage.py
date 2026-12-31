@@ -17,29 +17,55 @@ def counts(q: Optional[dict[str, Any]]) -> bool:
     return bool(q and q.get("text") is not None and q.get("tags_confirmed"))
 
 
+def leaf_ids(children: list[Any]) -> list[str]:
+    """All slot ids under these children, in paper order. A child is either
+    a slot id (str) or a group dict with label/attempt/children."""
+    out: list[str] = []
+    for child in children:
+        if isinstance(child, str):
+            out.append(child)
+        else:
+            out.extend(leaf_ids(child["children"]))
+    return out
+
+
+def _node(child: Any, questions: dict[str, Any]) -> dict[str, Any]:
+    if isinstance(child, str):
+        q = questions.get(child)
+        ok = counts(q)
+        return {
+            "id": child,
+            "marks": q["marks"] if q else 0,
+            "co_id": q.get("co_id") if ok else None,
+        }
+    kids = [_node(c, questions) for c in child["children"]]
+    # attempt None = a question with sub-parts: all answered together.
+    return {"attempt": min(child.get("attempt") or len(kids), len(kids)), "children": kids}
+
+
 def paper_tree(paper: dict[str, Any]) -> dict[str, Any]:
     """Paper -> tree for the every-choice check. Unconfirmed = empty slot."""
     sections = []
     for section in paper["sections"]:
-        leaves = []
-        for qid in section["children"]:
-            q = paper["questions"].get(qid)
-            ok = counts(q)
-            leaves.append({
-                "id": qid,
-                "marks": q["marks"] if q else 0,
-                "co_id": q.get("co_id") if ok else None,
-            })
-        sections.append({"attempt": min(section["attempt"], len(leaves)), "children": leaves})
+        kids = [_node(c, paper["questions"]) for c in section["children"]]
+        sections.append({"attempt": min(section["attempt"], len(kids)), "children": kids})
     return {"attempt": len(sections), "children": sections}
 
 
 def _choice_questions(paper: dict[str, Any]) -> set[str]:
-    """Questions inside a section where the student has a real choice."""
+    """Questions under any group where the student has a real choice."""
     out: set[str] = set()
+
+    def walk(children: list[Any], attempt: int) -> None:
+        choice = attempt < len(children)
+        for child in children:
+            if choice:
+                out.update(leaf_ids([child]))
+            if isinstance(child, dict):
+                walk(child["children"], child.get("attempt") or len(child["children"]))
+
     for section in paper["sections"]:
-        if section["attempt"] < len(section["children"]):
-            out.update(section["children"])
+        walk(section["children"], section["attempt"])
     return out
 
 

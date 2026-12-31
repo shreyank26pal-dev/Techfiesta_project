@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import Button from "../../components/Button";
 import * as api from "../api";
 import type { JustificationCard, Paper, QuestionOption } from "../types";
-import { BLOOMS_NAMES } from "../types";
+import { BLOOMS_NAMES, slotLabels } from "../types";
 import { ErrorNote, SelectField, TextAreaField } from "./fields";
 import styles from "./OptionsPanel.module.css";
 
@@ -37,6 +37,7 @@ export default function OptionsPanel({ paper, selectedCoId, onAdd }: OptionsPane
   const rejectedRef = useRef<string[]>([]);
   const generationRef = useRef(0);
 
+  const labels = slotLabels(paper.sections);
   const slotIds = Object.keys(paper.questions);
   const emptySlots = slotIds.filter((qid) => paper.questions[qid].text === null);
   const target = targetQid || emptySlots[0] || slotIds[0] || "";
@@ -129,7 +130,7 @@ export default function OptionsPanel({ paper, selectedCoId, onAdd }: OptionsPane
         >
           {slotIds.map((qid) => (
             <option key={qid} value={qid}>
-              {qid} · {paper.questions[qid].marks} marks
+              {labels[qid] ?? qid} · {paper.questions[qid].marks} marks
               {paper.questions[qid].text === null ? " · empty" : ""}
             </option>
           ))}
@@ -217,8 +218,8 @@ export default function OptionsPanel({ paper, selectedCoId, onAdd }: OptionsPane
                   : option.marks !== targetMarks
                     ? `Pick a ${option.marks}-mark slot`
                     : replacing
-                      ? `Replace ${target}`
-                      : `Add as ${target}`}
+                      ? `Replace ${labels[target] ?? target}`
+                      : `Add as ${labels[target] ?? target}`}
               </Button>
               <Button
                 variant="secondary"

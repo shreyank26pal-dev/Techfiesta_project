@@ -12,7 +12,9 @@ import type {
   CoverageReportData,
   Paper,
   Question,
+  SectionChild,
 } from "../types";
+import { leafIds } from "../types";
 
 /** A question counts only once its tags are confirmed and it has text. */
 function counts(q: Question | undefined): q is Question {
@@ -22,26 +24,58 @@ function counts(q: Question | undefined): q is Question {
 /**
  * Lowest marks a student can get tested on for one CO, and the example
  * questions they pick on the way ("attempt k of n" takes the k smallest).
+ * A child is a slot id, a question with sub-parts (all answered), or an
+ * OR pair (attempt 1 of its children).
  */
+function lowestOf(
+  children: SectionChild[],
+  attempt: number,
+  paper: Paper,
+  coId: string,
+): { marks: number; picked: string[] } {
+  const results = children.map((child) => {
+    if (typeof child === "string") {
+      const q = paper.questions[child];
+      return { marks: counts(q) && q.co_id === coId ? q.marks : 0, picked: [child] };
+    }
+    return lowestOf(child.children, child.attempt ?? child.children.length, paper, coId);
+  });
+  results.sort((a, b) => a.marks - b.marks);
+  const chosen = results.slice(0, Math.min(attempt, results.length));
+  return {
+    marks: chosen.reduce((sum, r) => sum + r.marks, 0),
+    picked: chosen.flatMap((r) => r.picked),
+  };
+}
+
 function lowestForCo(paper: Paper, coId: string): { marks: number; picked: string[] } {
   let total = 0;
   const picked: string[] = [];
   for (const section of paper.sections) {
-    const leaves = section.children.map((qid) => {
-      const q = paper.questions[qid];
-      const value = counts(q) && q.co_id === coId ? q.marks : 0;
-      return { id: qid, value };
-    });
-    leaves.sort((a, b) => a.value - b.value);
-    const chosen = leaves.slice(0, Math.min(section.attempt, leaves.length));
-    total += chosen.reduce((sum, leaf) => sum + leaf.value, 0);
-    // Only sections with a real choice can "cause" a low result, so
-    // compulsory questions are not named in the example.
-    if (section.attempt < section.children.length) {
-      picked.push(...chosen.map((leaf) => leaf.id));
-    }
+    const r = lowestOf(section.children, section.attempt, paper, coId);
+    total += r.marks;
+    picked.push(...r.picked);
   }
-  return { marks: total, picked };
+  // Only questions the student actually chooses can "cause" a low result,
+  // so compulsory ones are not named in the example.
+  const choice = choiceQuestions(paper);
+  return { marks: total, picked: picked.filter((qid) => choice.has(qid)) };
+}
+
+/** Slot ids under any group where the student has a real choice. */
+function choiceQuestions(paper: Paper): Set<string> {
+  const out = new Set<string>();
+  const walk = (children: SectionChild[], attempt: number) => {
+    const choice = attempt < children.length;
+    for (const child of children) {
+      if (choice) for (const qid of leafIds([child])) out.add(qid);
+      if (typeof child !== "string") {
+        walk(child.children, child.attempt ?? child.children.length);
+      }
+    }
+  };
+  for (const section of paper.sections) walk(section.children, section.attempt);
+  return out;
 }
 
 export function computeCoverage(course: CourseVersion, paper: Paper): CoverageReportData {

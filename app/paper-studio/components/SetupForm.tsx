@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Button from "../../components/Button";
 import Card from "../../components/Card";
-import type { SetupInput, SetupSectionInput } from "../api";
-import type { CourseVersion, Paper } from "../types";
+import type { SetupInput } from "../api";
+import type { CourseVersion, Paper, PaperSection } from "../types";
 import { BLOOMS_NAMES } from "../types";
 import { CheckField, ErrorNote, TextField } from "./fields";
 import styles from "./SetupForm.module.css";
@@ -21,6 +21,42 @@ interface CoRowState {
   min_marks: number;
 }
 
+interface SectionRow {
+  name: string;
+  attempt: number;
+  question_count: number;
+  /** Marks per question: "10", or sub-part marks like "3+2". */
+  partsText: string;
+  or_pairs: boolean;
+}
+
+/** "3+2" -> [3, 2]; null when the text is not marks. */
+function parseParts(text: string): number[] | null {
+  if (!/^\s*\d+(\s*\+\s*\d+)*\s*$/.test(text)) return null;
+  const parts = text.split("+").map((p) => Number(p.trim()));
+  return parts.every((p) => p >= 1 && p <= 100) ? parts : null;
+}
+
+/** Rebuild a form row from a stored section (flat, sub-parts or OR pairs). */
+function toRow(section: PaperSection, questions: Paper["questions"]): SectionRow {
+  const first = section.children[0];
+  const partsOf = (child: typeof first): string => {
+    if (typeof child === "string") return String(questions[child]?.marks ?? 2);
+    if (child.attempt) return partsOf(child.children[0]);
+    return child.children
+      .map((qid) => (typeof qid === "string" ? (questions[qid]?.marks ?? 2) : 2))
+      .join("+");
+  };
+  const orPairs = typeof first !== "string" && Boolean(first?.attempt);
+  return {
+    name: section.name,
+    attempt: section.attempt,
+    question_count: orPairs ? section.children.length * 2 : section.children.length,
+    partsText: first === undefined ? "2" : partsOf(first),
+    or_pairs: orPairs,
+  };
+}
+
 export default function SetupForm({ course, paper, busy, onSave }: SetupFormProps) {
   const [totalMarks, setTotalMarks] = useState(paper.total_marks);
   const [coRows, setCoRows] = useState<Record<string, CoRowState>>(() => {
@@ -31,31 +67,46 @@ export default function SetupForm({ course, paper, busy, onSave }: SetupFormProp
     }
     return rows;
   });
-  const [sections, setSections] = useState<SetupSectionInput[]>(() =>
-    paper.sections.map((s) => ({
-      name: s.name,
-      attempt: s.attempt,
-      question_count: s.children.length,
-      marks_per_question: paper.questions[s.children[0]]?.marks ?? 2,
-    })),
+  const [sections, setSections] = useState<SectionRow[]>(() =>
+    paper.sections.map((s) => toRow(s, paper.questions)),
   );
   const [error, setError] = useState<string | null>(null);
 
-  const attempted = sections.reduce((sum, s) => sum + s.attempt * s.marks_per_question, 0);
-  const printed = sections.reduce((sum, s) => sum + s.question_count * s.marks_per_question, 0);
+  const totalOf = (row: SectionRow) => {
+    const parts = parseParts(row.partsText);
+    return parts ? parts.reduce((a, b) => a + b, 0) : 0;
+  };
+  const attemptedOf = (row: SectionRow) =>
+    (row.or_pairs ? Math.floor(row.question_count / 2) : row.attempt) * totalOf(row);
+  const attempted = sections.reduce((sum, s) => sum + attemptedOf(s), 0);
+  const printed = sections.reduce((sum, s) => sum + s.question_count * totalOf(s), 0);
 
-  const patchSection = (index: number, patch: Partial<SetupSectionInput>) => {
+  const patchSection = (index: number, patch: Partial<SectionRow>) => {
     setSections((prev) => prev.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   };
 
   const handleSave = async () => {
     setError(null);
+    for (const row of sections) {
+      if (!parseParts(row.partsText)) {
+        setError(
+          `Section ${row.name}: marks must be a number such as 10, or sub-parts such as 3+2.`,
+        );
+        return;
+      }
+    }
     const input: SetupInput = {
       total_marks: totalMarks,
       cos_tested: Object.entries(coRows)
         .filter(([, row]) => row.ticked)
         .map(([co_id, row]) => ({ co_id, min_marks: row.min_marks })),
-      sections,
+      sections: sections.map((row) => ({
+        name: row.name,
+        attempt: row.or_pairs ? Math.max(1, Math.floor(row.question_count / 2)) : row.attempt,
+        question_count: row.question_count,
+        parts: parseParts(row.partsText) ?? [],
+        or_pairs: row.or_pairs,
+      })),
     };
     try {
       await onSave(input);
@@ -135,20 +186,27 @@ export default function SetupForm({ course, paper, busy, onSave }: SetupFormProp
               onChange={(e) => patchSection(index, { question_count: Number(e.target.value) })}
             />
             <TextField
-              label="Marks each"
-              type="number"
-              min={1}
+              label="Marks each (10, or 3+2 for sub-parts)"
               narrow
-              value={section.marks_per_question}
-              onChange={(e) => patchSection(index, { marks_per_question: Number(e.target.value) })}
+              value={section.partsText}
+              onChange={(e) => patchSection(index, { partsText: e.target.value })}
             />
-            <TextField
-              label="Attempt"
-              type="number"
-              min={1}
-              narrow
-              value={section.attempt}
-              onChange={(e) => patchSection(index, { attempt: Number(e.target.value) })}
+            {section.or_pairs ? (
+              <TextField label="Attempt" narrow disabled value="1 per pair" />
+            ) : (
+              <TextField
+                label="Attempt"
+                type="number"
+                min={1}
+                narrow
+                value={section.attempt}
+                onChange={(e) => patchSection(index, { attempt: Number(e.target.value) })}
+              />
+            )}
+            <CheckField
+              label="OR pairs"
+              checked={section.or_pairs}
+              onChange={(e) => patchSection(index, { or_pairs: e.target.checked })}
             />
             <Button
               variant="tertiary"
@@ -169,7 +227,8 @@ export default function SetupForm({ course, paper, busy, onSave }: SetupFormProp
                   name: String.fromCharCode(65 + prev.length),
                   attempt: 1,
                   question_count: 2,
-                  marks_per_question: 5,
+                  partsText: "5",
+                  or_pairs: false,
                 },
               ])
             }

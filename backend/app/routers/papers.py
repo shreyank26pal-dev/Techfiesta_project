@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
 
-from app.engines.coverage import compute_coverage
+from app.engines.coverage import compute_coverage, leaf_ids
 from app.exporters.word import build_docx
 from app.ml.tagger import suggest_blooms, suggest_cos
 from app.parsers.docx_text import parse_text, parse_upload
@@ -90,11 +90,26 @@ async def setup_paper(paper_id: str, body: SetupInput):
     names = [s.name for s in body.sections]
     if len(set(names)) != len(names):
         raise HTTPException(422, "Each section needs a different name.")
+    resolved: list[list[int]] = []
     for s in body.sections:
-        if s.attempt < 1 or s.attempt > s.question_count:
+        parts = s.parts or ([s.marks_per_question] if s.marks_per_question else None)
+        if not parts:
+            raise HTTPException(
+                422, f"Section {s.name}: give marks per question, e.g. 10, or 3+2 for sub-parts.")
+        if any(p < 1 or p > 100 for p in parts):
+            raise HTTPException(422, f"Section {s.name}: each sub-part is worth 1 to 100 marks.")
+        if s.or_pairs:
+            if s.question_count % 2:
+                raise HTTPException(
+                    422, f"Section {s.name}: OR pairs need an even number of questions.")
+        elif s.attempt < 1 or s.attempt > s.question_count:
             raise HTTPException(
                 422, f"Section {s.name}: students must attempt between 1 and {s.question_count} questions.")
-    attempted = sum(s.attempt * s.marks_per_question for s in body.sections)
+        resolved.append(parts)
+    attempted = sum(
+        (s.question_count // 2 if s.or_pairs else s.attempt) * sum(parts)
+        for s, parts in zip(body.sections, resolved)
+    )
     if attempted != body.total_marks:
         raise HTTPException(
             422, f"The section marks add up to {attempted}, not the paper total of {body.total_marks}.")
@@ -104,24 +119,52 @@ async def setup_paper(paper_id: str, body: SetupInput):
             422, f"The minimum marks of the ticked COs add up to {min_sum}, "
                  f"which cannot fit in {body.total_marks} marks.")
 
-    # Same pattern as before: keep the questions. Otherwise start the slots empty.
-    old_shape = [
-        {"name": s["name"], "attempt": s["attempt"], "question_count": len(s["children"]),
-         "marks_per_question": paper["questions"].get(s["children"][0], {}).get("marks", 0)}
-        for s in paper["sections"]
-    ]
-    same = old_shape == [s.model_dump() for s in body.sections]
+    questions: dict = {}
+    sections: list = []
+    n = 1
 
-    questions, sections, n = {}, [], 1
-    for s in body.sections:
-        children = []
-        for _ in range(s.question_count):
+    def build_question(parts: list[int]):
+        """One question: a bare slot id, or a sub-part group like Q1 -> Q1a, Q1b."""
+        nonlocal n
+        if len(parts) == 1:
             qid = f"Q{n}"
-            questions[qid] = paper["questions"][qid] if same and qid in paper["questions"] \
-                else blank(s.marks_per_question)
-            children.append(qid)
             n += 1
-        sections.append({"name": s.name, "attempt": s.attempt, "children": children})
+            questions[qid] = blank(parts[0])
+            return qid
+        label = f"Q{n}"
+        ids = []
+        for i, m in enumerate(parts):
+            qid = f"Q{n}{chr(97 + i)}"
+            questions[qid] = blank(m)
+            ids.append(qid)
+        n += 1
+        return {"label": label, "children": ids}
+
+    def _lbl(child) -> str:
+        return child if isinstance(child, str) else child["label"]
+
+    for s, parts in zip(body.sections, resolved):
+        children = []
+        if s.or_pairs:
+            for _ in range(s.question_count // 2):
+                first, second = build_question(parts), build_question(parts)
+                children.append({
+                    "label": f"{_lbl(first)} / {_lbl(second)}",
+                    "attempt": 1,
+                    "children": [first, second],
+                })
+            attempt = len(children)  # every pair is answered (one side of it)
+        else:
+            for _ in range(s.question_count):
+                children.append(build_question(parts))
+            attempt = s.attempt
+        sections.append({"name": s.name, "attempt": attempt, "children": children})
+
+    # The same pattern as before keeps the questions. Otherwise start the slots empty.
+    if sections == paper["sections"] and \
+            {k: v["marks"] for k, v in questions.items()} == \
+            {k: v["marks"] for k, v in paper["questions"].items()}:
+        questions = paper["questions"]
 
     paper.update(
         total_marks=body.total_marks,
@@ -165,7 +208,7 @@ async def upload_paper(
 
     # Fit each question into a slot: its printed number if the marks match,
     # otherwise the next free slot with the same marks.
-    order = [qid for s in paper["sections"] for qid in s["children"]]
+    order = [qid for s in paper["sections"] for qid in leaf_ids(s["children"])]
     free = [qid for qid in order if not paper["questions"][qid].get("tags_confirmed")]
     ticked = [c["co_id"] for c in paper["cos_tested"]]
     out, extra = [], 0
@@ -282,7 +325,7 @@ async def export(paper_id: str, format: str = Query("json", pattern="^(json|docx
     if format == "json":
         rows = [
             {"question_id": qid, "co_id": q["co_id"], "blooms_level": q["blooms_level"], "max_marks": q["marks"]}
-            for s in paper["sections"] for qid in s["children"]
+            for s in paper["sections"] for qid in leaf_ids(s["children"])
             if (q := paper["questions"][qid]).get("text") and q.get("tags_confirmed")
         ]
         # The screen expects a JSON string it can show and download as-is.

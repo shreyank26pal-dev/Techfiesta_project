@@ -37,9 +37,38 @@ def build_docx(course: dict[str, Any], paper: dict[str, Any], coverage: dict[str
     if paper.get("status") != "final":
         doc.add_paragraph("Draft: not yet approved.").runs[0].italic = True
 
+    def _slot_row(table, label: str, qid: str) -> None:
+        q = paper["questions"].get(qid, {})
+        row = table.add_row().cells
+        row[0].text = label
+        row[1].text = q.get("text") or "(empty)"
+        row[2].text = str(q.get("marks", ""))
+        row[3].text = q.get("co_id") or ""
+        row[4].text = BLOOM.get(q.get("blooms_level") or 0, "")
+
+    def _child_rows(table, child, label: str | None = None) -> None:
+        if isinstance(child, str):
+            _slot_row(table, label or child, child)
+        elif child.get("attempt"):  # choice group: Q1 OR Q2
+            for i, sub in enumerate(child["children"]):
+                if i:
+                    cells = table.add_row().cells
+                    cells[1].text = "OR"
+                    cells[1].paragraphs[0].runs[0].bold = True
+                _child_rows(table, sub)
+        else:  # one question with sub-parts
+            for i, qid in enumerate(child["children"]):
+                _child_rows(table, qid, f"{child['label']} ({chr(97 + i)})")
+
     for section in paper["sections"]:
-        n = len(section["children"])
-        rule = "Attempt all questions." if section["attempt"] >= n else f"Attempt any {section['attempt']} of {n}."
+        children = section["children"]
+        n = len(children)
+        if any(isinstance(c, dict) and c.get("attempt") for c in children):
+            rule = "Solve one question from each pair."
+        elif section["attempt"] >= n:
+            rule = "Attempt all questions."
+        else:
+            rule = f"Attempt any {section['attempt']} of {n}."
         doc.add_heading(f"Section {section['name']}", level=2)
         doc.add_paragraph(rule)
         table = doc.add_table(rows=1, cols=5)
@@ -47,14 +76,8 @@ def build_docx(course: dict[str, Any], paper: dict[str, Any], coverage: dict[str
         for cell, head in zip(table.rows[0].cells, ["Q.No", "Question", "Marks", "CO", "BL"]):
             cell.text = head
             cell.paragraphs[0].runs[0].bold = True
-        for qid in section["children"]:
-            q = paper["questions"].get(qid, {})
-            row = table.add_row().cells
-            row[0].text = qid
-            row[1].text = q.get("text") or "(empty)"
-            row[2].text = str(q.get("marks", ""))
-            row[3].text = q.get("co_id") or ""
-            row[4].text = BLOOM.get(q.get("blooms_level") or 0, "")
+        for child in children:
+            _child_rows(table, child)
         _widths(table, [0.6, 4.4, 0.6, 0.6, 0.5])
 
     doc.add_heading("CO coverage", level=2)

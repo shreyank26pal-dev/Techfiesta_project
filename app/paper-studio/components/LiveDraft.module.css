@@ -93,3 +93,14 @@
   padding: 4px 14px;
   font-size: 13px;
 }
+
+.orDivider {
+  list-style: none;
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--color-on-surface-variant);
+  padding: 2px 0;
+}

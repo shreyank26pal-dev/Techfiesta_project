@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -61,10 +61,24 @@ class CoTested(_Model):
     min_marks: int = Field(ge=0)
 
 
+class SectionGroup(_Model):
+    """One question with sub-parts (attempt None: all answered together),
+    or a choice group such as an OR pair (attempt = children a student answers)."""
+    label: str
+    attempt: Optional[int] = Field(default=None, ge=1)
+    children: list["SectionChild"]
+
+
+SectionChild = Union[str, SectionGroup]
+
+
 class PaperSection(_Model):
     name: str
     attempt: int = Field(ge=1)
-    children: list[str]
+    children: list[SectionChild]
+
+
+SectionGroup.model_rebuild()
 
 
 class AcceptedFlag(_Model):
@@ -110,7 +124,11 @@ class SetupSectionInput(_Model):
     name: str
     attempt: int
     question_count: int = Field(ge=1, le=50)
-    marks_per_question: int = Field(ge=1, le=100)
+    # Marks per question: either a single number, or sub-part marks such as [3, 2].
+    marks_per_question: Optional[int] = Field(default=None, ge=1, le=100)
+    parts: Optional[list[int]] = Field(default=None, min_length=1, max_length=8)
+    # OR pairs: questions are paired (Q1 OR Q2) and a student answers one per pair.
+    or_pairs: bool = False
 
 
 class SetupInput(_Model):

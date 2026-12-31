@@ -20,12 +20,51 @@ export interface CoTested {
   min_marks: number;
 }
 
+export interface SectionGroup {
+  /** Display label, e.g. "Q3" for a question with sub-parts, "Q1 / Q2" for an OR pair. */
+  label: string;
+  /** How many children a student answers; null or absent = all (sub-parts). */
+  attempt?: number | null;
+  children: SectionChild[];
+}
+
+/** A slot id such as "Q1", or a group (sub-parts or an OR pair). */
+export type SectionChild = string | SectionGroup;
+
 export interface PaperSection {
   name: string;
   /** How many of the children a student must attempt. */
   attempt: number;
-  /** Question slot ids, e.g. ["Q1", "Q2"]. */
-  children: string[];
+  children: SectionChild[];
+}
+
+/** All slot ids under these children, in paper order. */
+export function leafIds(children: SectionChild[]): string[] {
+  return children.flatMap((child) =>
+    typeof child === "string" ? [child] : leafIds(child.children),
+  );
+}
+
+/** Display labels per slot id, e.g. { Q1a: "Q1 (a)" }. Plain slots map to themselves. */
+export function slotLabels(sections: PaperSection[]): Record<string, string> {
+  const labels: Record<string, string> = {};
+  const walk = (child: SectionChild) => {
+    if (typeof child === "string") {
+      labels[child] = child;
+    } else if (child.attempt) {
+      child.children.forEach(walk);
+    } else {
+      child.children.forEach((qid, i) => {
+        if (typeof qid === "string") {
+          labels[qid] = `${child.label} (${String.fromCharCode(97 + i)})`;
+        } else {
+          walk(qid);
+        }
+      });
+    }
+  };
+  for (const section of sections) section.children.forEach(walk);
+  return labels;
 }
 
 export type QuestionSource = "uploaded" | "bank" | "modified" | "new";

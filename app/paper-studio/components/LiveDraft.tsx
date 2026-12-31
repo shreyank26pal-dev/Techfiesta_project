@@ -3,8 +3,37 @@
 import { useState } from "react";
 import Button from "../../components/Button";
 import type { QuestionPatch } from "../api";
-import type { CourseVersion, Paper } from "../types";
+import type { CourseVersion, Paper, SectionChild } from "../types";
 import { BLOOMS_NAMES } from "../types";
+
+type DraftRow = { kind: "slot"; qid: string; label: string } | { kind: "or" };
+
+/** Flatten a section's children into display rows, with OR dividers. */
+function draftRows(children: SectionChild[]): DraftRow[] {
+  const rows: DraftRow[] = [];
+  const add = (child: SectionChild) => {
+    if (typeof child === "string") {
+      rows.push({ kind: "slot", qid: child, label: child });
+    } else if (child.attempt) {
+      child.children.forEach((sub, i) => {
+        if (i) rows.push({ kind: "or" });
+        add(sub);
+      });
+    } else {
+      child.children.forEach((qid, i) => {
+        if (typeof qid === "string") {
+          rows.push({
+            kind: "slot",
+            qid,
+            label: `${child.label} (${String.fromCharCode(97 + i)})`,
+          });
+        }
+      });
+    }
+  };
+  children.forEach(add);
+  return rows;
+}
 import { SelectField, TextAreaField, TextField } from "./fields";
 import styles from "./LiveDraft.module.css";
 
@@ -55,18 +84,28 @@ export default function LiveDraft({ course, paper, onUpdate }: LiveDraftProps) {
           <div className={styles.sectionHead}>
             <h3 className="type-title-md">Section {section.name}</h3>
             <span className={styles.sectionNote}>
-              attempt {section.attempt} of {section.children.length}
+              {section.children.some((c) => typeof c !== "string" && c.attempt)
+                ? "answer one from each pair"
+                : `attempt ${section.attempt} of ${section.children.length}`}
             </span>
           </div>
           <ul className={styles.slots}>
-            {section.children.map((qid) => {
+            {draftRows(section.children).map((row, rowIndex) => {
+              if (row.kind === "or") {
+                return (
+                  <li key={`or-${rowIndex}`} className={styles.orDivider} aria-hidden>
+                    OR
+                  </li>
+                );
+              }
+              const { qid, label } = row;
               const q = paper.questions[qid];
               const empty = q.text === null;
               if (edit?.qid === qid) {
                 return (
                   <li key={qid} className={styles.slot}>
                     <div className={styles.slotTop}>
-                      <span className={styles.slotId}>{qid}</span>
+                      <span className={styles.slotId}>{label}</span>
                       <TextAreaField
                         label="Question text"
                         className={styles.slotText}
@@ -125,7 +164,7 @@ export default function LiveDraft({ course, paper, onUpdate }: LiveDraftProps) {
               return (
                 <li key={qid} className={empty ? `${styles.slot} ${styles.slotEmpty}` : styles.slot}>
                   <div className={styles.slotTop}>
-                    <span className={styles.slotId}>{qid}</span>
+                    <span className={styles.slotId}>{label}</span>
                     <div className={styles.slotText}>
                       {empty ? (
                         <p className={styles.emptyText}>Empty slot — {q.marks} marks</p>
