@@ -188,3 +188,16 @@ export const FLAG_LABELS: Record<FlagKind, string> = {
 
 /** Flags shown in the error colour; the rest stay grey. */
 export const SEVERE_FLAGS: FlagKind[] = ["missing", "skippable", "below_minimum"];
+
+/** Question assistant (Build paper side panel): one instruction, one rewrite. */
+export interface AssistTurn {
+  instruction: string;
+  text: string;
+}
+
+export interface AssistResult {
+  text: string;
+  suggested_blooms: number;
+  warnings: string[];
+  written_by: "qwen-finetuned" | "qwen" | "gemini";
+}

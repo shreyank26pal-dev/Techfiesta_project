@@ -205,3 +205,26 @@ class QuestionOption(_Model):
     written_by: WrittenBy
     card: Optional[JustificationCard] = None
     warnings: list[str] = []
+
+
+# ---------- question assistant (Build paper side panel) ----------
+class AssistTurn(_Model):
+    instruction: str
+    text: str  # the version the assistant wrote for that instruction
+
+
+class AssistRequest(_Model):
+    paper_id: str
+    text: str = Field(min_length=5, max_length=2000)  # the question as it stands now
+    instruction: str = Field(min_length=2, max_length=500)  # e.g. "make it concise"
+    co_id: Optional[str] = None
+    marks: Optional[int] = Field(default=None, ge=1)
+    blooms_level: Optional[int] = Field(default=None, ge=1, le=6)
+    history: list[AssistTurn] = []  # earlier turns on this question, oldest first
+
+
+class AssistResult(_Model):
+    text: str
+    suggested_blooms: int
+    warnings: list[str] = []
+    written_by: WrittenBy

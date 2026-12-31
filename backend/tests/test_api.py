@@ -239,3 +239,45 @@ def test_one_tap_flag_reasons(client):
     # old clients without a code still work
     r = client.put(url, json={"co_id": "CO5", "flag": "missing", "reason": "Lab exam"})
     assert r.status_code == 200 and r.json()["accepted_flags"][-1]["reason_code"] is None
+
+
+def test_question_assistant(client, monkeypatch):
+    seen = []
+
+    async def fake(model, messages, *, json_schema=None, temperature=0.7, max_tokens=400, **kw):
+        seen.append(messages)
+        return "Question: Compare FCFS and SJF for the given processes. [10]"
+
+    monkeypatch.setattr(generator, "ollama_chat", fake)
+    url = "/api/v1/factory/assist"
+    long_q = ("For the given process table with arrival and burst times, compute the average waiting "
+              "time and turnaround time under FCFS and SJF and state which algorithm performs better and why.")
+    r = client.post(url, json={"paper_id": "paper_001", "text": long_q, "instruction": "make it concise",
+                               "co_id": "CO2", "marks": 10, "blooms_level": 4})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["text"] == "Compare FCFS and SJF for the given processes."  # prefix and marks cleaned off
+    assert body["written_by"] == "qwen" and body["warnings"] == []
+    prompt = seen[-1][-1]["content"]
+    assert "Teacher's instruction: make it concise" in prompt and "CO: CO2" in prompt
+
+    # a follow-up carries the earlier turn as chat history
+    r = client.post(url, json={"paper_id": "paper_001", "text": body["text"], "instruction": "add numbers",
+                               "history": [{"instruction": "make it concise", "text": body["text"]}]})
+    assert r.status_code == 200
+    roles = [m["role"] for m in seen[-1]]
+    assert roles == ["system", "user", "assistant", "user"]
+
+    # unknown CO is refused
+    assert client.post(url, json={"paper_id": "paper_001", "text": long_q, "instruction": "x y",
+                                  "co_id": "CO9"}).status_code == 422
+
+
+def test_question_assistant_when_model_is_down(client, monkeypatch):
+    async def down(*a, **k):
+        raise llm.LLMError("Ollama not reachable or too slow")
+
+    monkeypatch.setattr(generator, "ollama_chat", down)
+    r = client.post("/api/v1/factory/assist", json={"paper_id": "paper_001",
+                    "text": "Define a process.", "instruction": "make it harder"})
+    assert r.status_code == 503 and "assistant could not answer" in r.json()["detail"]

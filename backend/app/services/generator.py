@@ -560,3 +560,82 @@ async def align_textbook_question(
         "issues": issues,
         "options": rewrites,
     }
+
+
+
+# ---------------------------------------------------------------- question assistant
+ASSIST_SYSTEM = (
+    "You help a university teacher edit one exam question at a time. "
+    "Apply the teacher's instruction to the current question and nothing more. "
+    "Unless the instruction says otherwise, keep the same topic, course outcome, "
+    "marks and difficulty, and keep the short, direct style of an Indian university "
+    "exam paper. Reply with the edited question only: no preface, no answer, no marks."
+)
+
+
+def prompt_assist(text: str, instruction: str, co: dict | None, marks: int | None, level: int | None) -> str:
+    lines = []
+    if co:
+        lines.append(f"CO: {co['co_id']} - {co['statement']}")
+    if level:
+        lines.append(level_line(level).strip())
+    if marks:
+        lines.append(f"Marks: {marks}")
+    lines.append(f"Current question: {text}")
+    lines.append(f"Teacher's instruction: {instruction}")
+    return "\n".join(lines)
+
+
+class _AssistOut(BaseModel):
+    text: str
+
+
+async def assist_question(
+    text: str,
+    instruction: str,
+    co: dict | None,
+    marks: int | None,
+    level: int | None,
+    history: list[dict[str, str]],
+) -> dict[str, Any]:
+    """Rewrite one question per the teacher's instruction (normal Qwen, Gemini if down).
+
+    Earlier turns go in as chat history, so "shorter still" or "undo the numbers"
+    refer to the last version. Nothing is saved: the teacher decides.
+    """
+    msgs: list[dict[str, str]] = [{"role": "system", "content": ASSIST_SYSTEM}]
+    first = history[0]["text"] if history else text
+    for turn in history[-4:]:  # keep the prompt short on a CPU
+        msgs.append({"role": "user", "content": f"Teacher's instruction: {turn['instruction']}"})
+        msgs.append({"role": "assistant", "content": turn["text"]})
+    msgs.append({"role": "user", "content": prompt_assist(text, instruction, co, marks, level)})
+
+    written_by = "qwen"
+    problem, out = "no answer", ""
+    try:
+        for _ in range(2):
+            out = clean_question(await ollama_chat(settings.card_model, msgs, temperature=0.4, max_tokens=250))
+            problem = check_question(out, [], check_training=False)
+            if problem is None:
+                break
+        else:
+            raise LLMError(f"Edit failed the checks twice ({problem}).")
+    except LLMError as exc:
+        log.warning("Assistant fell back: %s", exc)
+        if not gemini_available():
+            raise
+        plain = ASSIST_SYSTEM + "\n\n" + prompt_assist(text, instruction, co, marks, level)
+        res: _AssistOut = await gemini_json(plain, _AssistOut)
+        out, written_by = clean_question(res.text), "gemini"
+        if check_question(out, [], check_training=False):
+            raise LLMError("The edited question did not pass the checks. Try rewording the instruction.")
+
+    guess = suggest_blooms(out)
+    warnings = []
+    if level and abs(guess - level) >= 2:
+        warnings.append("Check the level")
+    if _norm(out) == _norm(text):
+        warnings.append("No change was made. Try a more specific instruction.")
+    if first and len(out) > 2.5 * max(len(first), 40):
+        warnings.append("Much longer than the original. Check it still suits the marks.")
+    return {"text": out, "suggested_blooms": guess, "warnings": warnings, "written_by": written_by}

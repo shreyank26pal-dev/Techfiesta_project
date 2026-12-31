@@ -11,6 +11,7 @@ import type { ConfirmedTag, QuestionPatch, SetupInput } from "./api";
 import CoverageReport from "./components/CoverageReport";
 import ExportPanel from "./components/ExportPanel";
 import LiveDraft from "./components/LiveDraft";
+import AssistantPanel from "./components/AssistantPanel";
 import OptionsPanel from "./components/OptionsPanel";
 import SetupForm from "./components/SetupForm";
 import TagConfirm from "./components/TagConfirm";
@@ -130,6 +131,20 @@ export default function PaperStudio() {
     await refresh(saved);
   };
 
+  // Right-hand side of Build paper: question options, or the question assistant.
+  const [sidePanel, setSidePanel] = useState<"options" | "assistant">("options");
+  const [assistQid, setAssistQid] = useState<string | null>(null);
+
+  const openAssistant = (qid: string) => {
+    setAssistQid(qid);
+    setSidePanel("assistant");
+  };
+
+  const handleUseAssist = async (qid: string, text: string) => {
+    const saved = await api.updateQuestion(qid, { text });
+    await refresh(saved);
+  };
+
   const handleUpdateQuestion = async (qid: string, patch: QuestionPatch | null) => {
     const saved = await api.updateQuestion(qid, patch);
     await refresh(saved);
@@ -229,18 +244,56 @@ export default function PaperStudio() {
             />
           </Card>
           <Card>
-            <LiveDraft course={course} paper={paper} onUpdate={handleUpdateQuestion} />
+            <LiveDraft
+                course={course}
+                paper={paper}
+                onUpdate={handleUpdateQuestion}
+                onRefine={openAssistant}
+              />
           </Card>
         </div>
         <Card className={styles.optionsCard}>
-          {/* key: picking another CO resets the panel, so stale options never linger. */}
-          <OptionsPanel
-            key={selectedCoId ?? "none"}
-            course={course}
-            paper={paper}
-            selectedCoId={selectedCoId}
-            onAdd={handleAddOption}
-          />
+          <div className={styles.sideSwitch} role="tablist" aria-label="Side panel">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sidePanel === "options"}
+              className={sidePanel === "options" ? styles.sideTabOn : styles.sideTab}
+              onClick={() => setSidePanel("options")}
+            >
+              Question options
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sidePanel === "assistant"}
+              className={sidePanel === "assistant" ? styles.sideTabOn : styles.sideTab}
+              onClick={() => setSidePanel("assistant")}
+            >
+              Assistant
+            </button>
+          </div>
+          {/* Both stay mounted so a running generation or chat survives switching. */}
+          <div style={sidePanel === "options" ? undefined : { display: "none" }}>
+            {/* key: picking another CO resets the panel, so stale options never linger. */}
+            <OptionsPanel
+              key={selectedCoId ?? "none"}
+              course={course}
+              paper={paper}
+              selectedCoId={selectedCoId}
+              onAdd={handleAddOption}
+            />
+          </div>
+          <div style={sidePanel === "assistant" ? undefined : { display: "none" }}>
+            <AssistantPanel
+              key={assistQid ?? "none"}
+              course={course}
+              paper={paper}
+              qid={assistQid}
+              onPickQuestion={setAssistQid}
+              onUse={handleUseAssist}
+            />
+          </div>
         </Card>
       </div>
 

@@ -95,7 +95,9 @@ export default function CoverageReport({
               <th scope="col">Share</th>
               <th scope="col">Bloom&apos;s</th>
               <th scope="col">Lowest a student gets</th>
-              <th scope="col">Flags</th>
+              <th scope="col" className={styles.flagsCol}>
+                Flags
+              </th>
             </tr>
           </thead>
           <tbody>

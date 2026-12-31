@@ -41,6 +41,8 @@ interface LiveDraftProps {
   course: CourseVersion;
   paper: Paper;
   onUpdate: (qid: string, patch: QuestionPatch | null) => Promise<void>;
+  /** Open this question in the assistant panel. */
+  onRefine?: (qid: string) => void;
 }
 
 interface EditState {
@@ -51,7 +53,7 @@ interface EditState {
   blooms_level: number;
 }
 
-export default function LiveDraft({ course, paper, onUpdate }: LiveDraftProps) {
+export default function LiveDraft({ course, paper, onUpdate, onRefine }: LiveDraftProps) {
   const [edit, setEdit] = useState<EditState | null>(null);
 
   const startEdit = (qid: string) => {
@@ -188,6 +190,15 @@ export default function LiveDraft({ course, paper, onUpdate }: LiveDraftProps) {
                         >
                           Edit
                         </Button>
+                        {onRefine && (
+                          <Button
+                            variant="secondary"
+                            className={styles.smallAction}
+                            onClick={() => onRefine(qid)}
+                          >
+                            Refine
+                          </Button>
+                        )}
                         <Button
                           variant="tertiary"
                           className={styles.smallAction}

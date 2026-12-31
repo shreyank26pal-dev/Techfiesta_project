@@ -36,7 +36,7 @@
   font-weight: 500;
   text-align: left;
   color: var(--color-on-surface-variant);
-  padding: 12px 16px;
+  padding: 12px 10px; /* 7 columns: 16px sides made the table wider than its card */
   border-bottom: 1px solid var(--color-outline-variant);
 }
 
@@ -45,7 +45,7 @@
   font-size: 14px;
   line-height: 21px;
   color: var(--color-on-surface);
-  padding: 14px 16px;
+  padding: 14px 10px;
   border-bottom: 1px solid var(--color-outline-variant);
   vertical-align: top;
 }
@@ -134,8 +134,9 @@
   align-items: flex-start;
   gap: 8px;
   margin-top: 8px;
-  min-width: 200px;
-  max-width: 280px;
+  width: 100%;
+  min-width: 0;
+  max-width: 200px; /* fits the Flags column, so the table does not scroll sideways */
 }
 .acceptTitle {
   font-size: 13px;
@@ -149,6 +150,10 @@
   gap: 6px;
   width: 100%;
 }
+/* Flags hold buttons and the reason list: keep them readable. */
+.flagsCol {
+  min-width: 160px;
+}
 .reasonChip {
   font-family: var(--font-body);
   font-size: 13px;
@@ -157,7 +162,7 @@
   color: var(--color-on-surface);
   background-color: var(--color-surface-lowest);
   border: 1px solid var(--color-outline-variant);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-md); /* labels wrap to two lines here */
   padding: 6px 12px;
   cursor: pointer;
   transition: border-color var(--motion-state), background-color var(--motion-state);

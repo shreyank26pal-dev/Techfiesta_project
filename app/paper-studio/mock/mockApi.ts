@@ -13,6 +13,7 @@ import {
   buildEmptyPaper,
 } from "./sampleData";
 import type {
+  AssistResult,
   AcceptedFlag,
   CoTested,
   CourseVersion,
@@ -413,4 +414,25 @@ export async function exportJson(): Promise<string> {
       max_marks: q.marks,
     }));
   return JSON.stringify({ paper_id: state.paper._id, questions: rows }, null, 2);
+}
+
+/** Mock of POST /factory/assist: a few canned edits so the panel works offline. */
+export async function assistQuestion(text: string, instruction: string): Promise<AssistResult> {
+  await sleep(700);
+  const ask = instruction.toLowerCase();
+  let out = text.trim();
+  if (ask.includes("concise") || ask.includes("short")) {
+    out = out.split(/,| and (?=state|explain|justify)/)[0].replace(/[.;]?$/, ".");
+  } else if (ask.includes("harder")) {
+    out = `${out.replace(/[.]$/, "")}, and justify your choice with an example.`;
+  } else if (ask.includes("easier") || ask.includes("simpl")) {
+    out = out.replace(/^(Analyze|Analyse|Evaluate|Design|Compare)/i, "Explain");
+  } else if (ask.includes("numerical") || ask.includes("number")) {
+    out = `${out.replace(/[.]$/, "")} for processes P1-P4 with burst times 5, 3, 8 and 6 ms.`;
+  } else if (ask.includes("part")) {
+    out = `(a) ${out.replace(/[.]$/, "")}. (b) Give one real-world example.`;
+  } else {
+    out = `${out.replace(/[.]$/, "")} (revised).`;
+  }
+  return { text: out, suggested_blooms: 3, warnings: [], written_by: "qwen" };
 }

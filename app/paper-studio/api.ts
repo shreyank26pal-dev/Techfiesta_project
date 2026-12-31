@@ -10,6 +10,8 @@
 import * as mock from "./mock/mockApi";
 import type {
   AcceptedFlag,
+  AssistResult,
+  AssistTurn,
   CourseVersion,
   CoverageReportData,
   FlagKind,
@@ -152,4 +154,20 @@ export function exportJson(): Promise<string> {
 export function wordExportUrl(): string | null {
   if (USE_MOCK) return null;
   return `${BASE}/papers/${PAPER_ID}/export?format=docx`;
+}
+
+/** Question assistant: apply one plain-language instruction to one question. Saves nothing. */
+export function assistQuestion(input: {
+  text: string;
+  instruction: string;
+  co_id?: string | null;
+  marks?: number | null;
+  blooms_level?: number | null;
+  history: AssistTurn[];
+}): Promise<AssistResult> {
+  if (USE_MOCK) return mock.assistQuestion(input.text, input.instruction);
+  return http<AssistResult>(`/factory/assist`, {
+    method: "POST",
+    body: JSON.stringify({ paper_id: PAPER_ID, ...input }),
+  });
 }

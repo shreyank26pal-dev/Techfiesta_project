@@ -4,10 +4,17 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
-from app.schemas.papers import AlignRequest, JustificationCard, OptionsRequest, QuestionOption
+from app.schemas.papers import (
+    AlignRequest,
+    AssistRequest,
+    AssistResult,
+    JustificationCard,
+    OptionsRequest,
+    QuestionOption,
+)
 from app.services.cache import ai_cache
 from app.services.courses import bank_for_co, get_approved_course, get_paper
-from app.services.generator import align_textbook_question, card_for, make_options
+from app.services.generator import align_textbook_question, assist_question, card_for, make_options
 from app.services.llm import LLMError
 
 router = APIRouter(prefix="/factory", tags=["factory"])
@@ -70,3 +77,29 @@ async def align(body: AlignRequest):
 async def usage():
     """T1 Cost meter (plan sections 8, 10, 12)."""
     return ai_cache.meter.summary()
+
+
+@router.post("/assist", response_model=AssistResult)
+async def assist(body: AssistRequest):
+    """Question assistant: apply one plain-language instruction to one question.
+
+    Returns a suggestion only; the screen saves it if the teacher clicks "Use this".
+    """
+    paper = await get_paper(body.paper_id)
+    course = await get_approved_course(paper["course_version_id"])
+    co = None
+    if body.co_id:
+        co = next((o for o in course["outcomes"] if o["co_id"] == body.co_id), None)
+        if co is None:
+            raise HTTPException(422, f"{body.co_id} is not a CO of this course.")
+    try:
+        return await assist_question(
+            body.text,
+            body.instruction,
+            co,
+            body.marks,
+            body.blooms_level,
+            [t.model_dump() for t in body.history],
+        )
+    except LLMError as exc:
+        raise HTTPException(503, f"The assistant could not answer: {exc}") from exc
