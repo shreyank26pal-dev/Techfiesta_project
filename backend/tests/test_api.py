@@ -169,3 +169,19 @@ def test_bad_rewrite_only_drops_that_option(client, monkeypatch):
     r = client.post("/api/v1/factory/options", json={"paper_id": "paper_001", "co_id": "CO5", "marks": 10})
     assert r.status_code == 200, r.text
     assert [o["source"] for o in r.json()] == ["new", "new", "new", "bank"]
+
+
+def test_start_empty_draft_clears_questions(client):
+    base = "/api/v1/papers/paper_001"
+    sugg = client.post(base + "/upload", data={"text": PASTE}).json()
+    tags = [{"id": x["id"], "text": x["text"], "marks": x["marks"], "co_id": TAGS[x["id"]],
+             "blooms_level": x["suggested_blooms"]} for x in sugg]
+    client.put(base + "/tags", json={"tags": tags})
+    client.put(base + "/accepted-flags", json={"co_id": "CO4", "flag": "too_light", "reason": "Lab"})
+    before = client.get(base).json()
+    paper = client.post(base + "/clear").json()
+    assert all(q["text"] is None and not q["tags_confirmed"] for q in paper["questions"].values())
+    assert paper["accepted_flags"] == [] and paper["status"] == "draft"
+    assert paper["sections"] == before["sections"]  # the pattern stays
+    assert {k: q["marks"] for k, q in paper["questions"].items()} == \
+           {k: q["marks"] for k, q in before["questions"].items()}

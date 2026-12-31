@@ -116,6 +116,12 @@ export function updateQuestion(qid: string, patch: mock.QuestionPatch | null): P
   });
 }
 
+/** "Start with an empty draft": empties every slot, keeps the pattern. */
+export function clearPaper(): Promise<Paper> {
+  if (USE_MOCK) return mock.clearPaper();
+  return http<Paper>(`/papers/${PAPER_ID}/clear`, { method: "POST" });
+}
+
 export function acceptFlag(flag: AcceptedFlag): Promise<Paper> {
   if (USE_MOCK) return mock.acceptFlag(flag);
   return http<Paper>(`/papers/${PAPER_ID}/accepted-flags`, {

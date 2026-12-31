@@ -354,6 +354,26 @@ export async function updateQuestion(
   return clone(state.paper);
 }
 
+/** Mock of POST /papers/{id}/clear. */
+export async function clearPaper(): Promise<Paper> {
+  await sleep(150);
+  for (const qid of Object.keys(state.paper.questions)) {
+    const q = state.paper.questions[qid];
+    state.paper.questions[qid] = {
+      text: null,
+      marks: q.marks,
+      co_id: null,
+      blooms_level: null,
+      tags_confirmed: false,
+      source: null,
+      card: null,
+    };
+  }
+  state.paper.accepted_flags = [];
+  state.paper.status = "draft";
+  return clone(state.paper);
+}
+
 export async function acceptFlag(flag: AcceptedFlag): Promise<Paper> {
   await sleep(120);
   state.paper.accepted_flags = [

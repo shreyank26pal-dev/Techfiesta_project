@@ -285,6 +285,17 @@ async def update_question(paper_id: str, body: UpdateQuestionInput):
     return _out(paper)
 
 
+@router.post("/{paper_id}/clear", response_model=Paper, response_model_by_alias=True)
+async def clear_paper(paper_id: str):
+    """'Start with an empty draft': empty every slot but keep the paper pattern."""
+    paper = await get_paper(paper_id)
+    paper["questions"] = {qid: blank(q["marks"]) for qid, q in paper["questions"].items()}
+    paper["accepted_flags"] = []
+    _reopen(paper)
+    await save_paper(paper)
+    return _out(paper)
+
+
 @router.delete("/{paper_id}/accepted-flags", response_model=Paper, response_model_by_alias=True)
 async def unaccept_flag(paper_id: str, co_id: str, flag: str):
     """Undo an accepted flag (the screen's Undo button). An unknown pair changes nothing."""

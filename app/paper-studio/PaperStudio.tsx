@@ -92,6 +92,28 @@ export default function PaperStudio() {
     }
   };
 
+  const handleStartEmpty = async () => {
+    const filled = paper
+      ? Object.values(paper.questions).filter((q) => q.text).length
+      : 0;
+    if (
+      filled > 0 &&
+      !window.confirm(
+        `The draft already has ${filled} question${filled === 1 ? "" : "s"}. Remove them and start empty?`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const saved = await api.clearPaper();
+      await refresh(saved);
+      setStep("build");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleAddOption = async (qid: string, option: QuestionOption) => {
     const saved = await api.updateQuestion(qid, {
       text: option.text,
@@ -182,7 +204,7 @@ export default function PaperStudio() {
           tickedCoIds={paper.cos_tested.map((co) => co.co_id)}
           busy={busy}
           onConfirm={handleConfirmTags}
-          onSkip={() => setStep("build")}
+          onSkip={handleStartEmpty}
         />
       )}
 
