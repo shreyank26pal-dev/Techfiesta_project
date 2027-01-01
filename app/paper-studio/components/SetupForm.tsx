@@ -214,6 +214,7 @@ export default function SetupForm({ course, paper, busy, onSave }: SetupFormProp
             />
             <Button
               variant="tertiary"
+              className={styles.flipBtn}
               disabled={sections.length <= 1}
               onClick={() => setSections((prev) => prev.filter((_, i) => i !== index))}
             >
@@ -224,6 +225,7 @@ export default function SetupForm({ course, paper, busy, onSave }: SetupFormProp
         <div className={styles.actions}>
           <Button
             variant="secondary"
+            className={styles.flipBtn}
             onClick={() =>
               setSections((prev) => [
                 ...prev,

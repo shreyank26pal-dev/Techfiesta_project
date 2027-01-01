@@ -327,6 +327,7 @@ export default function OptionsPanel({
         </Button>
         <Button
           variant="secondary"
+          className={styles.flipBtn}
           onClick={() => setShowDiagramBox((prev) => !prev)}
           disabled={loading || diagramBusy}
         >
@@ -478,7 +479,7 @@ export default function OptionsPanel({
 
               <div className={styles.optionActions}>
                 <Button
-                  className={styles.smallAction}
+                  className={`${styles.smallAction} ${styles.flipBtnDark}`}
                   disabled={option.cardState !== "ready" || option.marks !== targetMarks}
                   onClick={() => add(option)}
                 >
@@ -492,7 +493,7 @@ export default function OptionsPanel({
                 </Button>
                 <Button
                   variant="secondary"
-                  className={styles.smallAction}
+                  className={`${styles.smallAction} ${styles.flipBtn}`}
                   onClick={() =>
                     setEditingId(editingId === option.option_id ? null : option.option_id)
                   }
@@ -501,7 +502,7 @@ export default function OptionsPanel({
                 </Button>
                 <Button
                   variant="tertiary"
-                  className={styles.smallAction}
+                  className={`${styles.smallAction} ${styles.flipBtn}`}
                   onClick={() => reject(option)}
                 >
                   Reject

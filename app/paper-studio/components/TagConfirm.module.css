@@ -85,3 +85,10 @@
   gap: var(--gutter-md);
   flex-wrap: wrap;
 }
+
+/* Strong hover flip: white/ghost pill turns solid dark. */
+.flipBtn:hover:not(:disabled) {
+  background-color: var(--color-on-surface);
+  border-color: var(--color-on-surface);
+  color: var(--color-surface-lowest);
+}

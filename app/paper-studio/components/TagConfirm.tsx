@@ -104,7 +104,7 @@ export default function TagConfirm({
         <Button onClick={handleUpload} disabled={loading}>
           {loading ? "Reading…" : "Read and suggest tags"}
         </Button>
-        <Button variant="tertiary" onClick={onSkip}>
+        <Button variant="tertiary" className={styles.flipBtn} onClick={onSkip}>
           Start with an empty draft
         </Button>
       </div>

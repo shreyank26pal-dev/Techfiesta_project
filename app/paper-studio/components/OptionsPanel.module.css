@@ -325,3 +325,17 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Strong hover flip: white/ghost pill turns solid dark. */
+.flipBtn:hover:not(:disabled) {
+  background-color: var(--color-on-surface);
+  border-color: var(--color-on-surface);
+  color: var(--color-surface-lowest);
+}
+
+/* Dark primary pill inverts to white on hover. */
+.flipBtnDark:hover:not(:disabled) {
+  background-color: var(--color-surface-lowest);
+  border-color: var(--color-on-surface);
+  color: var(--color-on-surface);
+}

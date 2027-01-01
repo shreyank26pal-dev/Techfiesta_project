@@ -53,6 +53,7 @@
 .select:hover,
 .textarea:hover {
   background-color: var(--color-surface-low);
+  border-color: var(--color-on-surface);
 }
 
 .input:focus-visible,
@@ -143,11 +144,17 @@
   font-weight: 500;
   color: var(--color-on-surface);
   cursor: pointer;
-  transition: background-color var(--motion-state);
+  transition:
+    background-color var(--motion-state),
+    color var(--motion-state),
+    border-color var(--motion-state);
 }
 
+/* Same hover flip as the other pill buttons: white turns solid dark. */
 .fileButton:hover {
-  background-color: var(--color-surface-low);
+  background-color: var(--color-on-surface);
+  border-color: var(--color-on-surface);
+  color: var(--color-surface-lowest);
 }
 
 .file:focus-within .fileButton {
