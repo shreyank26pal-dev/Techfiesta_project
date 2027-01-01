@@ -11,9 +11,27 @@ from docx import Document
 from fastapi.testclient import TestClient
 from PIL import Image
 
+import networkx as nx
+
 from app.db.mongo import MemoryStore, set_store
 from app.services import diagrams
-from app.services.diagrams import solve_and_verify_equations
+from app.services.diagrams import (
+    DiagramBlueprint,
+    EntitySpec,
+    GateSpec,
+    GraphEdgeSpec,
+    MarkingItemSpec,
+    RelationshipSpec,
+    ResistorSpec,
+    TransitionSpec,
+    _build_verified_card,
+    _evaluate_logic_fallback,
+    _norm_name,
+    _solve_circuit_dc_fallback,
+    _tree_positions,
+    graphviz_ready,
+    solve_and_verify_equations,
+)
 
 
 def _sample_png_data_url() -> str:
@@ -41,6 +59,171 @@ def test_sympy_solver_verifies_solvable_and_rejects_contradiction():
         equations=["x - 5", "x - 9"],
     )
     assert bad_ok is False
+
+
+def test_norm_name_strips_llm_json_blobs():
+    assert _norm_name("50") == "50"
+    assert _norm_name("  P1 ") == "P1"
+    # Escaped-JSON blob (what the LLM actually emitted) reduces to its id
+    assert _norm_name('{\\"id\\": \\"20\\", \\"label\\": \\"Grandchild of P_30, Left\\"}') == "20"
+    assert _norm_name('{"id": "40", "label": "leaf"}') == "40"
+    assert _norm_name('{"label": "root"}') == "root"
+    assert _norm_name("{not json at all") == ""
+
+
+def test_tree_positions_root_above_children_left_before_right():
+    g = nx.DiGraph()
+    for s, t in [("50", "30"), ("50", "70"), ("30", "20"), ("30", "40"), ("70", "60"), ("70", "80")]:
+        g.add_edge(s, t)
+    pos = _tree_positions(g)
+    assert pos is not None
+    assert pos["50"][1] > pos["30"][1] > pos["20"][1]  # root on top, grandchild lowest
+    assert pos["20"][0] < pos["40"][0] < pos["60"][0] < pos["80"][0]  # left-to-right order kept
+    # A graph with a cycle is not laid out as a tree
+    g.add_edge("80", "50")
+    assert _tree_positions(g) is None
+
+
+def test_graph_tree_render_survives_json_blob_nodes():
+    bp = DiagramBlueprint(
+        diagram_type="graph_tree",
+        question_text="Traverse the tree.",
+        nodes=["50", "30", "70", '{\\"id\\": \\"20\\", \\"label\\": \\"Grandchild\\"}'],
+        edges=[
+            GraphEdgeSpec(source="50", target="30"),
+            GraphEdgeSpec(source="50", target="70"),
+            GraphEdgeSpec(source='{"id": "30"}', target="20"),
+        ],
+    )
+    url = diagrams.render_blueprint_image(bp)
+    assert url.startswith("data:image/png;base64,")
+
+
+def test_verified_card_drops_junk_scheme_and_parameter_dump_answer():
+    card = _build_verified_card(
+        reason="Tests tree traversal for CO1.",
+        scheme_items=[
+            MarkingItemSpec(point="}", marks=0.5),
+            MarkingItemSpec(point="All three traversals listed correctly", marks=1.5),
+        ],
+        marks=2,
+        solver_summary="Parameters assigned: root_node_id = 50",
+        note="Inorder: 20 30 40 50 60 70 80.",
+    )
+    points = [p["point"] for p in card["marking_scheme"]]
+    assert "}" not in points
+    assert "Parameters assigned" not in card["model_answer"]
+    assert "Inorder" in card["model_answer"]
+
+    # Without a note there is still no parameter dump shown as the answer
+    card2 = _build_verified_card(
+        reason="r",
+        scheme_items=[],
+        marks=4,
+        solver_summary="Parameters assigned: root_node_id = 50",
+        note="",
+    )
+    assert "Parameters assigned" not in card2["model_answer"]
+    # Real solver results keep top billing
+    card3 = _build_verified_card(
+        reason="r",
+        scheme_items=[],
+        marks=4,
+        solver_summary="Verified solvable (SymPy): R_A = 20",
+        note="",
+    )
+    assert "Verified solvable" in card3["model_answer"]
+
+
+def test_circuit_dc_solver_series_parallel():
+    bp = DiagramBlueprint(
+        diagram_type="circuit_dc",
+        question_text="Find the total resistance and currents.",
+        source_V=12.0,
+        circuit_groups=[
+            [ResistorSpec(label="R1", ohms=2.0)],
+            [ResistorSpec(label="R2", ohms=6.0), ResistorSpec(label="R3", ohms=3.0)],
+        ],
+    )
+    ok, solved, summary = _solve_circuit_dc_fallback(bp)
+    assert ok is True
+    assert solved["R_total_ohm"] == 4.0
+    assert solved["I_total_A"] == 3.0
+    assert solved["I_R3_A"] == 2.0
+    assert "Circuit Laws" in summary
+    # Renders with real schematic symbols, not circles
+    assert diagrams.render_blueprint_image(bp).startswith("data:image/png;base64,")
+
+
+def test_logic_gates_truth_table_and_render():
+    bp = DiagramBlueprint(
+        diagram_type="logic_gates",
+        question_text="Write the Boolean expression for output Y.",
+        circuit_inputs=["A", "B", "C"],
+        gates=[
+            GateSpec(id="G1", kind="and", inputs=["A", "B"]),
+            GateSpec(id="G2", kind="or", inputs=["G1", "C"]),
+        ],
+        output_gate="G2",
+    )
+    ok, solved, summary = _evaluate_logic_fallback(bp)
+    assert ok is True
+    # (A AND B) OR C is true for 5 of 8 rows
+    assert solved["true_rows"] == 5.0
+    assert "5 of 8" in summary
+    assert diagrams.render_blueprint_image(bp).startswith("data:image/png;base64,")
+
+    # A cycle is rejected, not looped forever
+    bad = DiagramBlueprint(
+        diagram_type="logic_gates",
+        question_text="q",
+        circuit_inputs=["A"],
+        gates=[GateSpec(id="G1", kind="and", inputs=["G2", "A"]), GateSpec(id="G2", kind="not", inputs=["G1"])],
+        output_gate="G2",
+    )
+    bad_ok, _, _ = _evaluate_logic_fallback(bad)
+    assert bad_ok is False
+
+
+@pytest.mark.skipif(not graphviz_ready(), reason="Graphviz program not installed")
+def test_automata_and_er_render_with_graphviz():
+    dfa = DiagramBlueprint(
+        diagram_type="automata",
+        question_text="Which strings does this DFA accept?",
+        states=["q0", "q1", "q2"],
+        transitions=[
+            TransitionSpec(source="q0", target="q1", label="0"),
+            TransitionSpec(source="q1", target="q2", label="1"),
+            TransitionSpec(source="q2", target="q0", label="0,1"),
+        ],
+        start_state="q0",
+        accept_states=["q2"],
+    )
+    assert diagrams.render_blueprint_image(dfa).startswith("data:image/png;base64,")
+
+    er = DiagramBlueprint(
+        diagram_type="er_diagram",
+        question_text="Map this ER diagram to relational tables.",
+        entities=[
+            EntitySpec(name="Student", attributes=["roll_no", "name"], key="roll_no"),
+            EntitySpec(name="Course", attributes=["code", "title"], key="code"),
+        ],
+        relationships=[RelationshipSpec(name="Enrolls", left="Student", right="Course", cardinality="M:N")],
+    )
+    assert diagrams.render_blueprint_image(er).startswith("data:image/png;base64,")
+
+
+def test_automata_falls_back_without_graphviz(monkeypatch):
+    monkeypatch.setattr(diagrams, "_DOT_PATH", None)
+    dfa = DiagramBlueprint(
+        diagram_type="automata",
+        question_text="q",
+        states=["q0", "q1"],
+        transitions=[TransitionSpec(source="q0", target="q1", label="a")],
+        start_state="q0",
+        accept_states=["q1"],
+    )
+    assert diagrams.render_blueprint_image(dfa).startswith("data:image/png;base64,")
 
 
 @pytest.fixture

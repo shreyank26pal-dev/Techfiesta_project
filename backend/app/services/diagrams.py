@@ -13,8 +13,11 @@ import base64
 import io
 import json
 import math
+import os
 import re
+import shutil
 import uuid
+from itertools import product
 from typing import Any, Literal, Optional
 
 import matplotlib
@@ -33,7 +36,48 @@ from app.services.cache import ai_cache  # noqa: E402
 from app.services.generator import BLOOM, OPTIONS, clean_question, fix_scheme, option_warnings  # noqa: E402
 from app.services.llm import LLMError, gemini_available, gemini_json, ollama_chat  # noqa: E402
 
-DiagramFamily = Literal["beam_2d", "inclined_fbd", "graph_tree", "block_flow", "geometry_2d"]
+# Optional renderers: schemdraw (circuits/gates, pure pip) and Graphviz (automata/ER,
+# needs the Graphviz program). Missing ones degrade to the built-in renderers.
+try:  # noqa: E402
+    import schemdraw  # noqa: E402
+    import schemdraw.elements as selm  # noqa: E402
+    from schemdraw import logic as slogic  # noqa: E402
+
+    schemdraw.use("matplotlib")
+    _SCHEMDRAW_OK = True
+except Exception:  # pragma: no cover
+    _SCHEMDRAW_OK = False
+
+_DOT_DEFAULT = r"C:\Program Files\Graphviz\bin"
+_DOT_PATH = shutil.which("dot") or (
+    os.path.join(_DOT_DEFAULT, "dot.exe") if os.path.exists(os.path.join(_DOT_DEFAULT, "dot.exe")) else None
+)
+if _DOT_PATH and not shutil.which("dot"):
+    os.environ["PATH"] += os.pathsep + os.path.dirname(_DOT_PATH)
+
+
+def graphviz_ready() -> bool:
+    if _DOT_PATH is None:
+        return False
+    try:
+        import graphviz  # noqa: F401
+
+        return True
+    except Exception:  # pragma: no cover
+        return False
+
+
+DiagramFamily = Literal[
+    "beam_2d",
+    "inclined_fbd",
+    "graph_tree",
+    "block_flow",
+    "geometry_2d",
+    "circuit_dc",
+    "logic_gates",
+    "automata",
+    "er_diagram",
+]
 
 
 # ------------------------------------------------------------------ Pydantic Blueprint Schemas
@@ -74,6 +118,36 @@ class GeoShapeSpec(BaseModel):
     label: str = ""
 
 
+class ResistorSpec(BaseModel):
+    label: str = "R1"
+    ohms: float = 10.0
+
+
+class GateSpec(BaseModel):
+    id: str = "G1"
+    kind: Literal["and", "or", "not", "nand", "nor", "xor", "xnor"] = "and"
+    inputs: list[str] = Field(default_factory=list)  # input pin names or other gate ids
+
+
+class TransitionSpec(BaseModel):
+    source: str
+    target: str
+    label: str = ""
+
+
+class EntitySpec(BaseModel):
+    name: str
+    attributes: list[str] = Field(default_factory=list)
+    key: str = ""  # primary-key attribute, underlined in the figure
+
+
+class RelationshipSpec(BaseModel):
+    name: str = "relates"
+    left: str
+    right: str
+    cardinality: str = "1:N"
+
+
 class MarkingItemSpec(BaseModel):
     point: str
     marks: float
@@ -96,6 +170,21 @@ class DiagramBlueprint(BaseModel):
     nodes: list[str] = Field(default_factory=list)
     edges: list[GraphEdgeSpec] = Field(default_factory=list)
     shapes: list[GeoShapeSpec] = Field(default_factory=list)
+    # circuit_dc: a series chain of groups; a group with >1 resistor is a parallel bundle
+    source_V: float = 12.0
+    circuit_groups: list[list[ResistorSpec]] = Field(default_factory=list)
+    # logic_gates
+    circuit_inputs: list[str] = Field(default_factory=list)
+    gates: list[GateSpec] = Field(default_factory=list)
+    output_gate: str = ""
+    # automata
+    states: list[str] = Field(default_factory=list)
+    transitions: list[TransitionSpec] = Field(default_factory=list)
+    start_state: str = ""
+    accept_states: list[str] = Field(default_factory=list)
+    # er_diagram
+    entities: list[EntitySpec] = Field(default_factory=list)
+    relationships: list[RelationshipSpec] = Field(default_factory=list)
     # Symbolic math verification (Zero-LLM Math)
     known_values: dict[str, float] = Field(default_factory=dict)
     unknowns: list[str] = Field(default_factory=list)
@@ -268,6 +357,89 @@ def _solve_inclined_fbd_fallback(bp: DiagramBlueprint) -> tuple[bool, dict[str, 
     }
     txt = ", ".join(f"{k} = {v:g}" for k, v in res.items())
     return True, res, f"Verified solvable (FBD Equilibrium): {txt}"
+
+
+def _solve_circuit_dc_fallback(bp: DiagramBlueprint) -> tuple[bool, dict[str, float], str]:
+    """Exact series/parallel DC circuit solver (Ohm's law) when equations are absent or wrong."""
+    groups = [g for g in bp.circuit_groups if g]
+    if not groups or bp.source_V <= 0:
+        return False, {}, "No usable circuit parameters."
+    if any(r.ohms <= 0 for g in groups for r in g):
+        return False, {}, "Every resistance must be positive."
+
+    group_res: list[float] = []
+    for grp in groups:
+        if len(grp) == 1:
+            group_res.append(grp[0].ohms)
+        else:
+            group_res.append(1.0 / sum(1.0 / r.ohms for r in grp))
+    r_total = sum(group_res)
+    i_total = bp.source_V / r_total
+
+    res: dict[str, float] = {"R_total_ohm": round(r_total, 3), "I_total_A": round(i_total, 3)}
+    for grp, rg in zip(groups, group_res):
+        v_drop = i_total * rg
+        if len(grp) == 1:
+            res[f"V_{grp[0].label}_V"] = round(v_drop, 3)
+        else:
+            for r in grp:
+                res[f"I_{r.label}_A"] = round(v_drop / r.ohms, 3)
+    txt = ", ".join(f"{k} = {v:g}" for k, v in res.items())
+    return True, res, f"Verified solvable (Circuit Laws): {txt}"
+
+
+def _evaluate_logic_fallback(bp: DiagramBlueprint) -> tuple[bool, dict[str, float], str]:
+    """Deterministic truth-table evaluation of the gate network."""
+    gates = bp.gates
+    if not gates:
+        return False, {}, "No gates given."
+    gmap = {g.id: g for g in gates}
+    inputs = [i for i in bp.circuit_inputs if i and i not in gmap] or sorted(
+        {i for g in gates for i in g.inputs if i not in gmap}
+    )
+    if not inputs or len(inputs) > 6:
+        return False, {}, "Logic networks need 1-6 primary inputs."
+    out_id = bp.output_gate if bp.output_gate in gmap else gates[-1].id
+
+    def ev(node: str, vals: dict[str, bool], seen: tuple = ()) -> bool:
+        if node in vals:
+            return vals[node]
+        if node in seen or node not in gmap:
+            raise ValueError(f"Bad gate reference: {node}")
+        g = gmap[node]
+        ins = [ev(i, vals, seen + (node,)) for i in g.inputs]
+        if not ins:
+            raise ValueError(f"Gate {node} has no inputs")
+        k = g.kind
+        if k == "and":
+            return all(ins)
+        if k == "or":
+            return any(ins)
+        if k == "not":
+            return not ins[0]
+        if k == "nand":
+            return not all(ins)
+        if k == "nor":
+            return not any(ins)
+        if k == "xor":
+            return sum(ins) % 2 == 1
+        return sum(ins) % 2 == 0  # xnor
+
+    try:
+        ones: list[str] = []
+        for combo in product([0, 1], repeat=len(inputs)):
+            vals = {name: bool(bit) for name, bit in zip(inputs, combo)}
+            if ev(out_id, vals):
+                ones.append("".join(str(b) for b in combo))
+        rows = 2 ** len(inputs)
+        shown = ", ".join(ones[:16]) + ("…" if len(ones) > 16 else "")
+        summary = (
+            f"Verified by truth table ({', '.join(inputs)}): output {out_id} is 1 "
+            f"for {len(ones)} of {rows} rows" + (f": {shown}" if ones else " (never 1)")
+        )
+        return True, {"true_rows": float(len(ones))}, summary
+    except ValueError as exc:
+        return False, {}, f"Logic evaluation failed: {exc}"
 
 
 # ------------------------------------------------------------------ Matplotlib / NetworkX Renderers
@@ -467,26 +639,74 @@ def _render_inclined_fbd(bp: DiagramBlueprint) -> str:
     return _fig_to_data_url(fig)
 
 
+def _norm_name(raw: Any) -> str:
+    """Node names must be short plain strings; LLMs sometimes emit whole JSON blobs."""
+    s = str(raw).strip()
+    if s.startswith("{"):
+        try:
+            d = json.loads(s.replace('\\"', '"'))
+            if isinstance(d, dict):
+                s = str(d.get("id") or d.get("label") or "").strip()
+        except Exception:
+            s = ""
+    return s[:24]
+
+
+def _tree_positions(g: Any) -> Optional[dict[str, tuple[float, float]]]:
+    """Root-at-top positions when the directed graph is a rooted forest; else None."""
+    if not g.is_directed() or len(g.nodes) == 0:
+        return None
+    if any(d > 1 for _, d in g.in_degree()) or not nx.is_directed_acyclic_graph(g):
+        return None
+    roots = [n for n, d in g.in_degree() if d == 0]
+    if not roots:
+        return None
+    pos: dict[str, tuple[float, float]] = {}
+    next_x = [0.0]
+
+    def place(node: str, depth: int) -> float:
+        kids = list(g.successors(node))
+        if not kids:
+            x = next_x[0]
+            next_x[0] += 1.0
+        else:
+            xs = [place(k, depth + 1) for k in kids]
+            x = sum(xs) / len(xs)
+        pos[node] = (x, -float(depth))
+        return x
+
+    for r in roots:
+        place(r, 0)
+        next_x[0] += 0.6  # horizontal gap between the trees of a forest
+    return pos
+
+
 def _render_graph_tree(bp: DiagramBlueprint) -> str:
     g = nx.DiGraph() if bp.directed else nx.Graph()
-    nodes = bp.nodes or ["A", "B", "C", "D"]
+    nodes = [n for n in (_norm_name(n) for n in (bp.nodes or [])) if n] or ["A", "B", "C", "D"]
+    nodes = list(dict.fromkeys(nodes))
     for n in nodes:
-        g.add_node(str(n))
+        g.add_node(n)
     edges = bp.edges or [
         GraphEdgeSpec(source=nodes[i], target=nodes[i + 1], label=str(i + 1))
         for i in range(len(nodes) - 1)
     ]
     edge_labels: dict[tuple[str, str], str] = {}
     for e in edges:
-        g.add_edge(str(e.source), str(e.target))
+        src, dst = _norm_name(e.source), _norm_name(e.target)
+        if not src or not dst:
+            continue
+        g.add_edge(src, dst)
         if e.label:
-            edge_labels[(str(e.source), str(e.target))] = str(e.label)
+            edge_labels[(src, dst)] = str(e.label)[:24]
 
     fig, ax = plt.subplots(figsize=(5.8, 3.3))
-    try:
-        pos = nx.planar_layout(g) if len(g.nodes) <= 7 and nx.check_planarity(g)[0] else nx.spring_layout(g, seed=42)
-    except Exception:
-        pos = nx.spring_layout(g, seed=42)
+    pos = _tree_positions(g)
+    if pos is None:
+        try:
+            pos = nx.planar_layout(g) if len(g.nodes) <= 7 and nx.check_planarity(g)[0] else nx.spring_layout(g, seed=42)
+        except Exception:
+            pos = nx.spring_layout(g, seed=42)
     nx.draw_networkx_nodes(g, pos, ax=ax, node_color="#E0F2FE", edgecolors="#0C4A6E", linewidths=1.8, node_size=900)
     nx.draw_networkx_labels(g, pos, ax=ax, font_size=9.5, font_weight="bold", font_color="#111827")
     nx.draw_networkx_edges(
@@ -601,6 +821,222 @@ def _render_geometry_2d(bp: DiagramBlueprint) -> str:
     return _fig_to_data_url(fig)
 
 
+# ------------------------------------------------------------------ Schemdraw / Graphviz Renderers
+def _schemdraw_png(d: "schemdraw.Drawing") -> str:
+    png = d.get_imagedata("png")
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
+def _render_circuit_dc(bp: DiagramBlueprint) -> str:
+    if not _SCHEMDRAW_OK:  # pragma: no cover
+        return _render_block_flow(bp)
+    groups = [g for g in bp.circuit_groups if g] or [[ResistorSpec(label="R1", ohms=10.0)]]
+    d = schemdraw.Drawing(show=False)
+    d.config(unit=2.6, fontsize=11)
+    battery = d.add(selm.Battery().up().label(f"{bp.source_V:g} V"))
+    d.add(selm.Line().right().length(1.0))
+    for grp in groups:
+        if len(grp) == 1:
+            r = grp[0]
+            d.add(selm.Resistor().right().label(f"{r.label} = {r.ohms:g} Ω"))
+        else:
+            d.add(selm.Dot())
+            start = d.here
+            end = None
+            n = len(grp)
+            for i, r in enumerate(grp):
+                off = ((n - 1) / 2.0 - i) * 1.7  # symmetric vertical branch offsets
+                d.push()
+                if off > 1e-9:
+                    d.add(selm.Line().up().length(off))
+                elif off < -1e-9:
+                    d.add(selm.Line().down().length(-off))
+                d.add(selm.Resistor().right().label(f"{r.label} = {r.ohms:g} Ω", loc="top"))
+                if off > 1e-9:
+                    d.add(selm.Line().down().length(off))
+                elif off < -1e-9:
+                    d.add(selm.Line().up().length(-off))
+                end = d.here
+                d.pop()
+            d.here = end if end is not None else start
+            d.add(selm.Dot())
+    d.add(selm.Line().right().length(1.0))
+    d.add(selm.Line().down().toy(battery.start))
+    d.add(selm.Line().left().tox(battery.start))
+    return _schemdraw_png(d)
+
+
+def _render_logic_gates(bp: DiagramBlueprint) -> str:
+    if not _SCHEMDRAW_OK:  # pragma: no cover
+        return _render_block_flow(bp)
+    gates = bp.gates or [GateSpec(id="G1", kind="and", inputs=["A", "B"])]
+    gmap = {g.id: g for g in gates}
+    pins = [i for i in bp.circuit_inputs if i and i not in gmap] or sorted(
+        {i for g in gates for i in g.inputs if i not in gmap}
+    )
+
+    depth: dict[str, int] = {}
+
+    def gdepth(gid: str, seen: tuple = ()) -> int:
+        if gid in depth:
+            return depth[gid]
+        if gid in seen or gid not in gmap:
+            return 0
+        dps = [gdepth(i, seen + (gid,)) for i in gmap[gid].inputs if i in gmap]
+        depth[gid] = (max(dps) + 1) if dps else 1
+        return depth[gid]
+
+    for g in gates:
+        gdepth(g.id)
+
+    gate_cls = {
+        "and": slogic.And,
+        "or": slogic.Or,
+        "not": slogic.Not,
+        "nand": slogic.Nand,
+        "nor": slogic.Nor,
+        "xor": slogic.Xor,
+        "xnor": slogic.Xnor,
+    }
+    d = schemdraw.Drawing(show=False)
+    d.config(fontsize=11)
+    pin_pos: dict[str, tuple[float, float]] = {}
+    for idx, name in enumerate(pins):
+        y = -idx * 1.6
+        d.add(selm.Dot(open=True).at((0.0, y)).label(name, "left"))
+        pin_pos[name] = (0.0, y)
+
+    placed: dict[str, Any] = {}
+    col_next_y: dict[int, float] = {}
+    for g in sorted(gates, key=lambda g: depth.get(g.id, 1)):
+        lvl = depth.get(g.id, 1)
+        x = lvl * 3.4
+        y = col_next_y.get(lvl, -0.4)
+        col_next_y[lvl] = y - 2.4
+        n_in = max(1, len(g.inputs)) if g.kind != "not" else 1
+        cls = gate_cls.get(g.kind, slogic.And)
+        el = cls() if g.kind == "not" else cls(inputs=n_in)
+        placed[g.id] = d.add(el.at((x, y)).right().label(g.id, "top"))
+
+    for g in gates:
+        el = placed[g.id]
+        for k, src in enumerate(g.inputs[: max(1, len(g.inputs))], start=1):
+            dst = getattr(el, f"in{k}", None)
+            if dst is None:
+                continue
+            if src in placed:
+                d.add(selm.Wire("-|").at(placed[src].out).to(dst))
+            elif src in pin_pos:
+                d.add(selm.Wire("-|").at(pin_pos[src]).to(dst))
+    out_id = bp.output_gate if bp.output_gate in placed else gates[-1].id
+    d.add(selm.Line().right().length(0.9).at(placed[out_id].out))
+    d.add(selm.Dot(open=True).label("Y", "right"))
+    return _schemdraw_png(d)
+
+
+def _gv_png(g: Any) -> str:
+    png = g.pipe(format="png")
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
+def _render_automata(bp: DiagramBlueprint) -> str:
+    states = [n for n in (_norm_name(s) for s in bp.states) if n]
+    transitions = [
+        (src, dst, str(t.label)[:24])
+        for t in bp.transitions
+        for src, dst in [(_norm_name(t.source), _norm_name(t.target))]
+        if src and dst
+    ]
+    if not states:
+        states = sorted({s for s, _, _ in transitions} | {d for _, d, _ in transitions}) or ["q0", "q1"]
+    if not graphviz_ready():
+        fb = bp.model_copy(
+            update={
+                "diagram_type": "graph_tree",
+                "directed": True,
+                "nodes": states,
+                "edges": [GraphEdgeSpec(source=s, target=d, label=label) for s, d, label in transitions],
+            }
+        )
+        return _render_graph_tree(fb)
+    import graphviz as gv
+
+    g = gv.Digraph(
+        graph_attr={
+            "rankdir": "LR",
+            "bgcolor": "white",
+            "label": bp.diagram_title,
+            "labelloc": "t",
+            "fontname": "Helvetica bold",
+            "pad": "0.3",
+            "dpi": "160",
+        },
+        node_attr={"fontname": "Helvetica", "color": "#0C4A6E", "fillcolor": "#E0F2FE", "style": "filled"},
+        edge_attr={"fontname": "Helvetica", "fontsize": "11", "color": "#334155"},
+    )
+    accepts = {n for n in (_norm_name(a) for a in bp.accept_states) if n}
+    for s in states:
+        g.node(s, shape="doublecircle" if s in accepts else "circle")
+    start = _norm_name(bp.start_state) or states[0]
+    g.node("__start__", shape="none", label="", width="0", height="0")
+    g.edge("__start__", start)
+    for src, dst, label in transitions:
+        g.edge(src, dst, label=label)
+    return _gv_png(g)
+
+
+def _render_er(bp: DiagramBlueprint) -> str:
+    entities = [e for e in bp.entities if _norm_name(e.name)]
+    if not graphviz_ready():
+        names = [_norm_name(e.name) for e in entities] or ["Entity A", "Entity B"]
+        rel_edges = [
+            GraphEdgeSpec(source=_norm_name(r.left), target=_norm_name(r.right), label=f"{r.name} ({r.cardinality})")
+            for r in bp.relationships
+            if _norm_name(r.left) and _norm_name(r.right)
+        ]
+        fb = bp.model_copy(
+            update={"diagram_type": "graph_tree", "directed": False, "nodes": names, "edges": rel_edges}
+        )
+        return _render_graph_tree(fb)
+    import graphviz as gv
+
+    g = gv.Graph(
+        graph_attr={
+            "layout": "dot",
+            "rankdir": "LR",
+            "bgcolor": "white",
+            "label": bp.diagram_title,
+            "labelloc": "t",
+            "fontname": "Helvetica bold",
+            "pad": "0.3",
+            "dpi": "160",
+            "nodesep": "0.4",
+        },
+        node_attr={"fontname": "Helvetica"},
+        edge_attr={"fontname": "Helvetica", "fontsize": "11"},
+    )
+    for ent in entities:
+        name = _norm_name(ent.name)
+        g.node(f"e_{name}", label=name, shape="box", style="bold,filled", fillcolor="#E0F2FE")
+        for attr in ent.attributes[:8]:
+            a = _norm_name(attr)
+            if not a:
+                continue
+            label = f"<<u>{a}</u>>" if a == _norm_name(ent.key) else a
+            g.node(f"a_{name}_{a}", label=label, shape="ellipse", fontsize="10")
+            g.edge(f"e_{name}", f"a_{name}_{a}")
+    for rel in bp.relationships:
+        left, right = _norm_name(rel.left), _norm_name(rel.right)
+        if not left or not right:
+            continue
+        rid = f"r_{_norm_name(rel.name)}_{left}_{right}"
+        g.node(rid, label=_norm_name(rel.name) or "relates", shape="diamond", style="filled", fillcolor="#FEF3C7")
+        card = (rel.cardinality or "").split(":", 1)
+        g.edge(f"e_{left}", rid, label=card[0].strip() if card else "")
+        g.edge(rid, f"e_{right}", label=card[1].strip() if len(card) > 1 else "")
+    return _gv_png(g)
+
+
 def render_blueprint_image(bp: DiagramBlueprint) -> str:
     if bp.diagram_type == "beam_2d":
         return _render_beam_2d(bp)
@@ -610,6 +1046,14 @@ def render_blueprint_image(bp: DiagramBlueprint) -> str:
         return _render_graph_tree(bp)
     if bp.diagram_type == "block_flow":
         return _render_block_flow(bp)
+    if bp.diagram_type == "circuit_dc":
+        return _render_circuit_dc(bp)
+    if bp.diagram_type == "logic_gates":
+        return _render_logic_gates(bp)
+    if bp.diagram_type == "automata":
+        return _render_automata(bp)
+    if bp.diagram_type == "er_diagram":
+        return _render_er(bp)
     return _render_geometry_2d(bp)
 
 
@@ -625,11 +1069,22 @@ def _describe_prompt(course: dict, co: dict, marks: int, blooms_level: int, desc
         f"Faculty diagram & parameter request: {description}\n\n"
         "Choose the closest `diagram_type` from: "
         "'beam_2d' (beams/loads/reactions), 'inclined_fbd' (inclined plane/friction/forces), "
-        "'graph_tree' (trees/graphs/state machines/RAG), 'block_flow' (system/architecture blocks), "
+        "'graph_tree' (trees/graphs/RAG), 'block_flow' (system/architecture blocks), "
+        "'circuit_dc' (DC resistor circuits: fill `source_V` and `circuit_groups` — a series list of "
+        "groups, where a group with several resistors is a parallel bundle), "
+        "'logic_gates' (combinational gate networks: fill `circuit_inputs`, `gates` with ids/kinds/inputs, "
+        "and `output_gate`), "
+        "'automata' (FSM/DFA/NFA/state diagrams: fill `states`, `transitions`, `start_state`, `accept_states`), "
+        "'er_diagram' (entity-relationship: fill `entities` with attributes+key and `relationships` "
+        "with cardinality like '1:N'), "
         "or 'geometry_2d' (2D projections/shapes/coordinates).\n"
+        "State, entity, gate and input names must be plain short strings, never JSON objects.\n"
         "Populate the matching geometry fields accurately, write a clear exam `question_text` "
         "referring to the figure, and supply `known_values`, `unknowns` (variable names using letters/underscores only), "
         "and `sympy_equations` (expressions equal to 0, e.g. 'R_Ay + R_B - 20') if numerical values are to be calculated.\n"
+        "`nodes` entries must be plain short names only (e.g. '50' or 'P1'), never JSON objects or descriptions. "
+        "For trees, list a parent's left-child edge before its right-child edge. "
+        "For 'graph_tree' questions, put the complete worked answer (e.g. the full traversal sequences) in `model_answer_note`.\n"
         f"Include a 1-sentence `reason` for {co['co_id']} and a 2-3 item `marking_scheme` summing to {marks}.\n"
         "Reply with valid JSON matching the schema."
     )
@@ -731,17 +1186,28 @@ def _build_verified_card(
     note: str,
 ) -> dict[str, Any]:
     raw_scheme = (
-        [{"point": p.point, "marks": p.marks} for p in scheme_items if p.point.strip()]
+        # Junk items such as a bare "}" carry no letters or digits: drop them.
+        [
+            {"point": p.point, "marks": p.marks}
+            for p in scheme_items
+            if re.search(r"[A-Za-z0-9]", p.point)
+        ]
         or [
             {"point": "Diagram setup and governing equations", "marks": round(marks * 0.5, 1)},
             {"point": "Final calculated answer with units", "marks": round(marks * 0.5, 1)},
         ]
     )
-    ans_parts = [p for p in [solver_summary, note.strip()] if p]
+    note_txt = note.strip()
+    if solver_summary.startswith("Parameters assigned"):
+        # Nothing was solved; an input-parameter dump is not a model answer.
+        answer = note_txt or "Derive the answer from the figure as per the marking scheme."
+    else:
+        ans_parts = [p for p in [solver_summary, note_txt] if p]
+        answer = " | ".join(ans_parts) or "Solve using the figure parameters."
     card = {
         "reason": reason.strip() or "Tests visual analysis and problem solving for this CO.",
         "marking_scheme": raw_scheme,
-        "model_answer": " | ".join(ans_parts) or "Solve using the figure parameters.",
+        "model_answer": answer,
     }
     return fix_scheme(card, marks)
 
@@ -758,6 +1224,7 @@ async def generate_diagram_question(
 ) -> dict[str, Any]:
     """Build one complete `QuestionOption` with rendered/uploaded diagram + SymPy-verified math."""
     store = get_store()
+    needs_graphviz = False
 
     if mode == "describe":
         prompt = _describe_prompt(course, co, marks, blooms_level, description)
@@ -770,7 +1237,12 @@ async def generate_diagram_question(
             ok, solved, solver_summary = _solve_beam_statics_fallback(bp)
         elif (not ok or not solved) and bp.diagram_type == "inclined_fbd":
             ok, solved, solver_summary = _solve_inclined_fbd_fallback(bp)
+        elif (not ok or not solved) and bp.diagram_type == "circuit_dc" and bp.circuit_groups:
+            ok, solved, solver_summary = _solve_circuit_dc_fallback(bp)
+        elif (not ok or not solved) and bp.diagram_type == "logic_gates" and bp.gates:
+            ok, solved, solver_summary = _evaluate_logic_fallback(bp)
 
+        needs_graphviz = bp.diagram_type in ("automata", "er_diagram") and not graphviz_ready()
         image_data_url = render_blueprint_image(bp)
         q_text = clean_question(bp.question_text)
         card = _build_verified_card(
@@ -817,6 +1289,8 @@ async def generate_diagram_question(
     warnings = option_warnings(q_text, blooms_level)
     if not ok:
         warnings.append("Verify parameter solvability")
+    if needs_graphviz:
+        warnings.append("Install Graphviz for a proper figure")
 
     opt = {
         "option_id": f"opt_{uuid.uuid4().hex[:10]}",
