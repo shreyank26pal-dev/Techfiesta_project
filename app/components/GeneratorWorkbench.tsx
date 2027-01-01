@@ -7,10 +7,6 @@ import type {
   CoSystemOneOutcome,
   CoSystemOneRegion,
 } from "../lib/obeApi";
-import {
-  formatBloom,
-  formatQuality,
-} from "../lib/outcomeFormat";
 import { SYSTEM_ONE_CRITERIA } from "../lib/systemOneCriteria";
 import type {
   GeneratorResult,
@@ -744,36 +740,14 @@ function OptionsPanel({
   return (
     <div className={styles.optionsList}>
       {options.map((option) => {
-        const warning = option.bloom_progression?.warning;
         const isSaving = savingId === option.option_id;
         return (
-          <article key={option.option_id} className={`${styles.optionCard} aurora-top`}>
-            <header className={styles.optionCardHeader}>
-              <h3 className={styles.optionCardTitle}>{option.label}</h3>
-            </header>
-            {warning && (
-              <div className={styles.progressionWarn}>
-                <span className={styles.progressionIcon} aria-hidden="true">!</span>
-                <span>{warning}</span>
-              </div>
-            )}
-            <ul className={styles.optionOutcomes}>
-              {option.outcomes.map((outcome) => (
-                <li key={outcome.co_code} className={styles.optionOutcome}>
-                  <div className={styles.optionOutcomeTop}>
-                    <span className={styles.bloomChip}>
-                      {formatBloom(outcome.bloom_target_level)}
-                    </span>
-                    {typeof outcome.quality_score === "number" && (
-                      <span className={styles.qualityText}>
-                        {formatQuality(outcome.quality_score)}
-                      </span>
-                    )}
-                  </div>
-                  <p className={styles.reviewStatement}>{outcome.statement}</p>
-                </li>
-              ))}
-            </ul>
+          <article key={option.option_id} className={styles.optionCard}>
+            {option.outcomes.map((outcome) => (
+              <p key={outcome.co_code} className={styles.reviewStatement}>
+                {outcome.statement}
+              </p>
+            ))}
             <div className={styles.optionCardFooter}>
               <button
                 type="button"
@@ -781,7 +755,7 @@ function OptionsPanel({
                 disabled={busy || saving}
                 onClick={() => void saveOption(option)}
               >
-                {isSaving ? "Saving…" : "Save to saved COs"}
+                {isSaving ? "Saving…" : "Save"}
               </button>
             </div>
           </article>

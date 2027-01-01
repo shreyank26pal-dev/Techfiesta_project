@@ -1514,61 +1514,21 @@
   border: 1px solid #bbf7d0;
 }
 
-/* Generated option cards */
+/* Generated option cards (minimal: statement + save action only) */
 .optionsList {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .optionCard {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 12px;
+  padding: 16px 18px;
   border: 1px solid var(--color-outline-variant);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-}
-
-.optionCardHeader {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.optionCardTitle {
-  font-family: var(--font-display);
-  font-size: 15px;
-  line-height: 22px;
-  font-weight: 600;
-  color: var(--color-on-surface);
-}
-
-.optionOutcomes {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.optionOutcome {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 10px 12px;
   border-radius: var(--radius);
-  border: 1px solid var(--color-outline-variant);
-  background: var(--color-surface-low);
-}
-
-.optionOutcomeTop {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
+  background: var(--color-surface-lowest);
 }
 
 .optionCardFooter {
