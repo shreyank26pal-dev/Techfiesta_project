@@ -45,9 +45,22 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export function listCourses(): Promise<CourseVersion[]> {
+  if (USE_MOCK) return mock.listCourses();
+  return http<CourseVersion[]>(`/courses`);
+}
+
 export function getCourse(): Promise<CourseVersion> {
   if (USE_MOCK) return mock.getCourse();
   return http<CourseVersion>(`/papers/${PAPER_ID}/course`);
+}
+
+export function switchCourse(courseVersionId: string): Promise<Paper> {
+  if (USE_MOCK) return mock.switchCourse(courseVersionId);
+  return http<Paper>(`/papers/${PAPER_ID}/course`, {
+    method: "PUT",
+    body: JSON.stringify({ course_version_id: courseVersionId }),
+  });
 }
 
 export function getPaper(): Promise<Paper> {

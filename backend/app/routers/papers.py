@@ -22,6 +22,7 @@ from app.schemas.papers import (
     Paper,
     SetupInput,
     SuggestedQuestion,
+    SwitchCourseInput,
     UpdateQuestionInput,
 )
 from app.services.courses import (
@@ -29,10 +30,13 @@ from app.services.courses import (
     empty_paper,
     get_approved_course,
     get_paper,
+    list_approved_courses,
     save_paper,
+    switch_paper_course,
 )
 
 router = APIRouter(prefix="/papers", tags=["papers"])
+courses_router = APIRouter(prefix="/courses", tags=["courses"])
 
 MAX_UPLOAD = 5 * 1024 * 1024
 
@@ -49,6 +53,11 @@ async def _course_ids(paper: dict) -> set[str]:
 def _reopen(paper: dict) -> None:
     """Any change to a final paper makes it a draft again."""
     paper["status"] = "draft"
+
+
+@courses_router.get("", response_model=list[CourseVersion], response_model_by_alias=True)
+async def read_courses():
+    return await list_approved_courses()
 
 
 # ------------------------------------------------------------------ step 1
@@ -76,6 +85,12 @@ async def read_paper(paper_id: str):
 async def read_course(paper_id: str):
     paper = await get_paper(paper_id)
     return await get_approved_course(paper["course_version_id"])
+
+
+@router.put("/{paper_id}/course", response_model=Paper, response_model_by_alias=True)
+async def update_paper_course(paper_id: str, body: SwitchCourseInput):
+    paper = await switch_paper_course(paper_id, body.course_version_id)
+    return _out(paper)
 
 
 @router.put("/{paper_id}/setup", response_model=Paper, response_model_by_alias=True)

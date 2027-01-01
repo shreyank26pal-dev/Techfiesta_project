@@ -113,26 +113,24 @@ export default function OptionsPanel({
   const targetMarks = target ? paper.questions[target].marks : 0;
   const replacing = target ? paper.questions[target].text !== null : false;
 
-  const fetchCard = (coForCall: string, optionId: string, generation: number) => {
-    api
-      .getCard(optionId)
-      .then((card) => {
-        if (generationRef.current !== generation) return;
-        setOptions((prev) => {
-          const next = prev.map((o) =>
-            o.option_id === optionId ? { ...o, card, cardState: "ready" as const } : o,
-          );
-          const entry = coMemoryRef.current.get(coForCall);
-          if (entry) coMemoryRef.current.set(coForCall, { ...entry, options: next });
-          return next;
-        });
-      })
-      .catch(() => {
-        if (generationRef.current !== generation) return;
-        setOptions((prev) =>
-          prev.map((o) => (o.option_id === optionId ? { ...o, cardState: "failed" } : o)),
+  const fetchCard = async (coForCall: string, optionId: string, generation: number) => {
+    try {
+      const card = await api.getCard(optionId);
+      if (generationRef.current !== generation) return;
+      setOptions((prev) => {
+        const next = prev.map((o) =>
+          o.option_id === optionId ? { ...o, card, cardState: "ready" as const } : o,
         );
+        const entry = coMemoryRef.current.get(coForCall);
+        if (entry) coMemoryRef.current.set(coForCall, { ...entry, options: next });
+        return next;
       });
+    } catch {
+      if (generationRef.current !== generation) return;
+      setOptions((prev) =>
+        prev.map((o) => (o.option_id === optionId ? { ...o, cardState: "failed" } : o)),
+      );
+    }
   };
 
   const generate = async () => {
@@ -155,9 +153,16 @@ export default function OptionsPanel({
         rejected: rejectedRef.current,
         level,
       });
-      for (const option of fresh) {
-        if (!option.card) fetchCard(coForCall, option.option_id, generation);
-      }
+      // Fetch cards cooperatively one-by-one so interactive diagram/assistant clicks
+      // never queue behind 5 simultaneous background card calls on single-CPU devices.
+      void (async () => {
+        for (const option of fresh) {
+          if (generationRef.current !== generation) break;
+          if (!option.card) {
+            await fetchCard(coForCall, option.option_id, generation);
+          }
+        }
+      })();
     } catch (err) {
       if (generationRef.current !== generation) return;
       setOptions([]);
@@ -527,7 +532,10 @@ export default function OptionsPanel({
                   <ul className={styles.scheme}>
                     {option.card.marking_scheme.map((point) => (
                       <li key={point.point} className={`${styles.cardText} tabular-nums`}>
-                        {point.point} — <strong>{point.marks} marks</strong>
+                        {point.point} —{" "}
+                        <strong>
+                          {point.marks} {point.marks === 1 ? "mark" : "marks"}
+                        </strong>
                       </li>
                     ))}
                   </ul>

@@ -62,9 +62,19 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+export async function listCourses(): Promise<CourseVersion[]> {
+  await sleep(120);
+  return [clone(state.course)];
+}
+
 export async function getCourse(): Promise<CourseVersion> {
   await sleep(200);
   return clone(state.course);
+}
+
+export async function switchCourse(_courseVersionId: string): Promise<Paper> {
+  await sleep(200);
+  return clone(state.paper);
 }
 
 export async function getPaper(): Promise<Paper> {

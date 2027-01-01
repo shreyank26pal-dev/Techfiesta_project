@@ -125,7 +125,7 @@
     {
       "_id": "cv_1303102_2025_v1",
       "course_code": "1303102",
-      "course_title": "Computer Organization and Architecture",
+      "course_title": "Computer Organization and Architecture (2025-26)",
       "academic_year": "2025-26",
       "status": "approved",
       "outcomes": [
@@ -284,7 +284,7 @@
     {
       "_id": "cv_2614PC13_2026_v1",
       "course_code": "2614PC13",
-      "course_title": "Operating Systems",
+      "course_title": "Operating Systems (PICT 2026-27)",
       "academic_year": "2026-27",
       "status": "approved",
       "outcomes": [
@@ -311,6 +311,209 @@
           "statement": "Write shell scripts to automate user account management and resource monitoring, ensuring scripts execute without syntax errors and adhere to access policies.",
           "blooms_level": 3,
           "topics": ["Bash shell scripting, variables, control structures and functions", "User management, pipes and I/O redirection", "Virtualization, containerization and Docker"]
+        }
+      ]
+    }
+  ],
+  "additional_official_courses": [
+    {
+      "_id": "cv_0305151_2025_v1",
+      "course_code": "0305151",
+      "course_title": "Linear Algebra with Python",
+      "academic_year": "2025-26",
+      "status": "approved",
+      "outcomes": [
+        {
+          "co_id": "CO1",
+          "statement": "Perform vector and matrix operations and solve linear systems using Python and NumPy.",
+          "blooms_level": 3,
+          "topics": [
+            "Vectors, matrices, norms",
+            "Solving linear systems in NumPy"
+          ]
+        },
+        {
+          "co_id": "CO2",
+          "statement": "Apply vector spaces, Gram-Schmidt orthonormalization, and distance-based clustering/classification algorithms in Python.",
+          "blooms_level": 3,
+          "topics": [
+            "L2 vector norm, Row space, Column space, Null space",
+            "Gram-Schmidt orthonormalization",
+            "K-Means clustering and WCSS",
+            "KNN classification and regression, Mean Squared Error (MSE)"
+          ]
+        },
+        {
+          "co_id": "CO3",
+          "statement": "Apply Singular Value Decomposition (SVD) and Principal Component Analysis (PCA) to image compression and Latent Semantic Analysis.",
+          "blooms_level": 3,
+          "topics": [
+            "Eigenvalues, eigenvectors and covariance matrix",
+            "Principal Component Analysis (PCA) and variance explained",
+            "Singular Value Decomposition (SVD) for image compression",
+            "Latent Semantic Analysis (LSA) and image edge filters"
+          ]
+        },
+        {
+          "co_id": "CO4",
+          "statement": "Apply multivariable calculus, Jacobians, Hessians, Gradient Descent, and matrix operations in neural networks (RNN and CNN).",
+          "blooms_level": 3,
+          "topics": [
+            "Gradient (Jacobian), Hessian matrix, critical points and saddle points",
+            "Convex optimization using Gradient Descent in NumPy",
+            "Recurrent Neural Network (RNN) hidden state matrix computation",
+            "Convolutional Neural Network (CNN) convolution, ReLU, Max-Pooling, TensorFlow/PyTorch tensors"
+          ]
+        }
+      ]
+    },
+    {
+      "_id": "cv_0305111_2025_v1",
+      "course_code": "0305111",
+      "course_title": "Fundamentals of Smart and Sustainable Systems",
+      "academic_year": "2025-26",
+      "status": "approved",
+      "outcomes": [
+        {
+          "co_id": "CO1",
+          "statement": "Explain the foundations of sustainability, ecosystems, and sustainable development goals.",
+          "blooms_level": 2,
+          "topics": [
+            "Sustainability pillars",
+            "UN Sustainable Development Goals (SDGs)"
+          ]
+        },
+        {
+          "co_id": "CO2",
+          "statement": "Apply circular economy principles, Life Cycle Assessment, carbon footprinting, and KPIs to sustainable systems.",
+          "blooms_level": 3,
+          "topics": [
+            "Circular economy principles",
+            "Carbon footprint calculation and emission scopes",
+            "Life Cycle Assessment (LCA) stages",
+            "Sustainability KPIs, regenerative practices, national sustainable development policies"
+          ]
+        },
+        {
+          "co_id": "CO3",
+          "statement": "Analyze climate change science, greenhouse gas impacts, Net Zero pathways, and international/national climate frameworks.",
+          "blooms_level": 4,
+          "topics": [
+            "IPCC structure and climate assessments",
+            "Net Zero goals and sector decarbonization",
+            "Greenhouse gases (GHGs) and anthropogenic climate factors",
+            "India NAPCC missions, climate mitigation vs adaptation, multi-sector partnerships"
+          ]
+        },
+        {
+          "co_id": "CO4",
+          "statement": "Analyze advanced smart technologies for water, air, energy, waste, and disaster management aligned with SDGs.",
+          "blooms_level": 4,
+          "topics": [
+            "Smart water and air quality management technologies",
+            "Smart energy, waste and disaster management systems",
+            "Case studies of smart sustainable systems and SDG alignment"
+          ]
+        }
+      ]
+    },
+    {
+      "_id": "cv_0305121_2025_v1",
+      "course_code": "0305121",
+      "course_title": "Fundamentals of Financial Engineering",
+      "academic_year": "2025-26",
+      "status": "approved",
+      "outcomes": [
+        {
+          "co_id": "CO1",
+          "statement": "Explain financial markets, time value of money, and interest rate compounding.",
+          "blooms_level": 2,
+          "topics": [
+            "Time value of money",
+            "Continuous and discrete compounding",
+            "Financial instruments"
+          ]
+        },
+        {
+          "co_id": "CO2",
+          "statement": "Analyze portfolio risk and return using mean, variance, covariance, and Markowitz portfolio optimization.",
+          "blooms_level": 4,
+          "topics": [
+            "Financial portfolio, risky vs non-risky assets",
+            "Systematic and unsystematic risk",
+            "Expected return, variance, standard deviation, covariance",
+            "Markowitz Mean-Variance Portfolio Optimization"
+          ]
+        },
+        {
+          "co_id": "CO3",
+          "statement": "Apply no-arbitrage pricing principles to evaluate forward, futures, and option derivative contracts.",
+          "blooms_level": 3,
+          "topics": [
+            "No-arbitrage principle and replication argument",
+            "Forward and futures contracts pricing and arbitrage",
+            "Derivative securities, Call and Put options payoffs and net profit"
+          ]
+        },
+        {
+          "co_id": "CO4",
+          "statement": "Evaluate option trading strategies and discrete-time binomial option pricing models.",
+          "blooms_level": 5,
+          "topics": [
+            "European call and put option properties, intrinsic and time value, moneyness",
+            "Protective Put and Long Straddle option strategies",
+            "Discrete-time financial market model, filtration, risk-neutral probability",
+            "Cox-Ross-Rubinstein (CRR) Binomial Model and Black-Scholes convergence"
+          ]
+        }
+      ]
+    },
+    {
+      "_id": "cv_1309101_2025_v1",
+      "course_code": "1309101",
+      "course_title": "Engineering Economics and Financial Management",
+      "academic_year": "2025-26",
+      "status": "approved",
+      "outcomes": [
+        {
+          "co_id": "CO1",
+          "statement": "Compute the worth of money at various points of time.",
+          "blooms_level": 3,
+          "topics": [
+            "Time value of money",
+            "Present and future worth of Single, Uniform, and Gradient cash flow",
+            "Nominal and effective interest rates"
+          ]
+        },
+        {
+          "co_id": "CO2",
+          "statement": "Evaluate project alternatives using present worth, annual worth, rate of return, and benefit-cost ratio methods.",
+          "blooms_level": 5,
+          "topics": [
+            "Present Worth (PW) and Future Worth (FW) comparison",
+            "Annual Equivalent Worth (AEW) and Internal Rate of Return (IRR)",
+            "Benefit-Cost (B/C) ratio and payback period"
+          ]
+        },
+        {
+          "co_id": "CO3",
+          "statement": "Apply various depreciation methods in determining the value of an asset and perform break-even analysis.",
+          "blooms_level": 3,
+          "topics": [
+            "Straight line, declining and double declining balance depreciation",
+            "Sum-of-the-Years Digits (SYD) depreciation",
+            "Cost-Volume-Profit and Break-Even Analysis"
+          ]
+        },
+        {
+          "co_id": "CO4",
+          "statement": "Interpret financial statements and compute financial ratios to assess organizational financial health.",
+          "blooms_level": 4,
+          "topics": [
+            "Balance Sheet, Profit and Loss statement, Cash Flow statement",
+            "Liquidity, solvency, profitability and activity financial ratios",
+            "Working capital management and capital budgeting"
+          ]
         }
       ]
     }

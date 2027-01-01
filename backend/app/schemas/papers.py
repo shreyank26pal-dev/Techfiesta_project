@@ -142,6 +142,10 @@ class SetupInput(_Model):
     sections: list[SetupSectionInput] = Field(min_length=1)
 
 
+class SwitchCourseInput(_Model):
+    course_version_id: str = Field(min_length=1)
+
+
 class ConfirmedTag(_Model):
     id: str
     text: str

@@ -1,0 +1,146 @@
+[
+  {
+    "_id": "bank_2614PC11_CO1_1",
+    "course_version_id": "cv_2614PC11_2026_v1",
+    "kind": "bank",
+    "text": "Draw a UML Use Case diagram and an Activity diagram for an online railway ticket reservation system and state four functional requirements in IEEE SRS format.",
+    "co_id": "CO1",
+    "blooms_level": 4,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_2614PC11_CO2_1",
+    "course_version_id": "cv_2614PC11_2026_v1",
+    "kind": "bank",
+    "text": "Compute the Unadjusted Function Points (UFP) and total effort using Function Point Analysis for a module with 12 external inputs, 8 external outputs, 6 inquiries, 5 internal logical files, and 3 external interface files assuming average weights and VAF = 1.07.",
+    "co_id": "CO2",
+    "blooms_level": 3,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_2614PC11_CO3_1",
+    "course_version_id": "cv_2614PC11_2026_v1",
+    "kind": "bank",
+    "text": "Design a pluggable notification service supporting Email, SMS, and Push alerts using the Factory and Observer design patterns so that adding a new channel requires zero modifications to existing sender modules.",
+    "co_id": "CO3",
+    "blooms_level": 6,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_2614PC11_CO4_1",
+    "course_version_id": "cv_2614PC11_2026_v1",
+    "kind": "bank",
+    "text": "Evaluate the top three technical and schedule risks for a cloud migration project and formulate a Risk Mitigation, Monitoring, and Management (RMMM) plan alongside an automated regression testing strategy.",
+    "co_id": "CO4",
+    "blooms_level": 5,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_2614PC12_CO1_1",
+    "course_version_id": "cv_2614PC12_2026_v1",
+    "kind": "bank",
+    "text": "Design an Extended Entity-Relationship (EER) diagram for a university hospital management system and normalize the resulting relational schema up to BCNF, stating all functional dependencies.",
+    "co_id": "CO1",
+    "blooms_level": 6,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_2614PC12_CO2_1",
+    "course_version_id": "cv_2614PC12_2026_v1",
+    "kind": "bank",
+    "text": "Given tables Employee(emp_id, name, dept_id, salary) and Department(dept_id, dept_name), write an SQL query using a correlated subquery to list employees earning above their department average, and write a PL/SQL trigger to log salary updates.",
+    "co_id": "CO2",
+    "blooms_level": 3,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_2614PC12_CO3_1",
+    "course_version_id": "cv_2614PC12_2026_v1",
+    "kind": "bank",
+    "text": "Design a MongoDB document schema for an e-commerce order collection and write aggregation pipeline queries to compute monthly revenue per product category.",
+    "co_id": "CO3",
+    "blooms_level": 3,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_2614PC12_CO4_1",
+    "course_version_id": "cv_2614PC12_2026_v1",
+    "kind": "bank",
+    "text": "Explain how ACID properties preserve database consistency during concurrent execution and describe how Strict Two-Phase Locking prevents cascading rollbacks.",
+    "co_id": "CO4",
+    "blooms_level": 2,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_2614PC13_CO1_1",
+    "course_version_id": "cv_2614PC13_2026_v1",
+    "kind": "bank",
+    "text": "Differentiate preemptive SJF and Round-Robin (quantum = 3 ms) CPU scheduling on four given processes by computing waiting time, turnaround time, and response time for each.",
+    "co_id": "CO1",
+    "blooms_level": 4,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_2614PC13_CO2_1",
+    "course_version_id": "cv_2614PC13_2026_v1",
+    "kind": "bank",
+    "text": "Compare SSTF, SCAN, and C-SCAN disk scheduling for cylinder requests [98, 183, 37, 122, 14, 124, 65, 67] starting at head 53, and justify which algorithm minimizes starvation and seek variance.",
+    "co_id": "CO2",
+    "blooms_level": 4,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_2614PC13_CO3_1",
+    "course_version_id": "cv_2614PC13_2026_v1",
+    "kind": "bank",
+    "text": "Design a C program using fork(), pipe(), dup2(), and waitpid() system calls so a parent process streams a log file into a child worker process and evaluates exit status cleanly.",
+    "co_id": "CO3",
+    "blooms_level": 6,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_2614PC13_CO4_1",
+    "course_version_id": "cv_2614PC13_2026_v1",
+    "kind": "bank",
+    "text": "Write a Bash shell script that reads a CSV list of usernames, creates locked accounts with group permissions, and logs CPU and memory utilization alerts when usage exceeds 80%.",
+    "co_id": "CO4",
+    "blooms_level": 3,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_1309101_CO1_1",
+    "course_version_id": "cv_1309101_2025_v1",
+    "kind": "bank",
+    "text": "A firm spends Rs. 3,00,000 on a machine that yields equal yearly savings of Rs. 90,000 for 6 years. Compute the present worth of the project at 12% interest per annum and state whether it is acceptable.",
+    "co_id": "CO1",
+    "blooms_level": 3,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_1309101_CO2_1",
+    "course_version_id": "cv_1309101_2025_v1",
+    "kind": "bank",
+    "text": "Evaluate two mutually exclusive equipment alternatives with different useful lives using Annual Equivalent Worth (AEW) and Benefit-Cost ratio at MARR = 12%.",
+    "co_id": "CO2",
+    "blooms_level": 5,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_1309101_CO3_1",
+    "course_version_id": "cv_1309101_2025_v1",
+    "kind": "bank",
+    "text": "A lathe bought for Rs. 8,00,000 has a salvage value of Rs. 80,000 after 8 years. Compare the year-wise depreciation charge for the first three years under the straight-line and sum-of-the-years-digits methods.",
+    "co_id": "CO3",
+    "blooms_level": 3,
+    "tags_confirmed": true
+  },
+  {
+    "_id": "bank_1309101_CO4_1",
+    "course_version_id": "cv_1309101_2025_v1",
+    "kind": "bank",
+    "text": "Analyze a manufacturing firm's Balance Sheet and Income Statement by computing Current Ratio, Quick Ratio, Debt-to-Equity Ratio, and Return on Equity.",
+    "co_id": "CO4",
+    "blooms_level": 4,
+    "tags_confirmed": true
+  }
+]

@@ -354,3 +354,135 @@ def test_describe_diagram_upload_solver_and_word_image_export(diag_client):
     assert docx_res.status_code == 200
     doc = Document(io.BytesIO(docx_res.content))
     assert len(doc.inline_shapes) >= 1
+
+
+def test_deterministic_bst_and_heap_work_offline_without_llm(monkeypatch):
+    """Exact reproduction of 10-element postorder BST & Min-Heap with BOTH Ollama and Gemini offline."""
+    set_store(MemoryStore())
+
+    async def llm_down(*args, **kwargs):
+        raise diagrams.LLMError("All LLMs offline")
+
+    monkeypatch.setattr(diagrams, "ollama_chat", llm_down)
+    monkeypatch.setattr(diagrams, "gemini_available", lambda: False)
+    from app.main import app
+
+    with TestClient(app) as c:
+        courses = c.get("/api/v1/courses").json()
+        assert len(courses) >= 10
+        sw = c.put(
+            "/api/v1/papers/paper_001/course",
+            json={"course_version_id": "cv_1303101_2025_v1"},
+        )
+        assert sw.status_code == 200
+
+        res = c.post(
+            "/api/v1/factory/diagram-question",
+            json={
+                "paper_id": "paper_001",
+                "co_id": "CO4",
+                "marks": 8,
+                "blooms_level": 3,
+                "mode": "describe",
+                "description": "make bst formation question where 10 elements are provided in postorder",
+            },
+        )
+        assert res.status_code == 200, res.text
+        opt = res.json()
+        assert opt["image_data_url"].startswith("data:image/png;base64,")
+        assert "Postorder traversal of 10 elements" in opt["text"]
+        assert "Verified BST: Root =" in opt["solver_summary"]
+        assert "Inorder:" in opt["card"]["model_answer"]
+        assert sum(p["marks"] for p in opt["card"]["marking_scheme"]) == 8
+
+        # Second identical call hits persistent ai_cache
+        before_hits = diagrams.ai_cache.meter.cache_hits
+        res2 = c.post(
+            "/api/v1/factory/diagram-question",
+            json={
+                "paper_id": "paper_001",
+                "co_id": "CO4",
+                "marks": 8,
+                "blooms_level": 3,
+                "mode": "describe",
+                "description": "make bst formation question where 10 elements are provided in postorder",
+            },
+        )
+        assert res2.status_code == 200
+        assert diagrams.ai_cache.meter.cache_hits == before_hits + 1
+
+        # Min-Heap deterministic check
+        heap_res = c.post(
+            "/api/v1/factory/diagram-question",
+            json={
+                "paper_id": "paper_001",
+                "co_id": "CO4",
+                "marks": 6,
+                "blooms_level": 3,
+                "mode": "describe",
+                "description": "construct a min-heap with 8 elements",
+            },
+        )
+        assert heap_res.status_code == 200
+        assert "Verified Min-Heap" in heap_res.json()["solver_summary"]
+
+
+def test_rubric_json_leak_is_cleaned_and_block_flow_renders_long_labels():
+    raw = ", \"description\": 'Identify correct MIMD execution model in diagram' (1 mark)"
+    assert diagrams._sanitize_scheme_point(raw) == "Identify correct MIMD execution model in diagram"
+    assert diagrams._sanitize_scheme_point("Plain rubric point") == "Plain rubric point"
+
+    bp = diagrams.DiagramBlueprint(
+        diagram_type="block_flow",
+        question_text="Trace the data path.",
+        nodes=["L1 Cache Array", "Core Control Unit", "Memory Controller", "System Bus"],
+        edges=[
+            diagrams.GraphEdgeSpec(source="L1 Cache Array", target="Core Control Unit",
+                                   label="Instruction/Data Fetch"),
+            diagrams.GraphEdgeSpec(source="Core Control Unit", target="Memory Controller",
+                                   label="Coherent Write Request (CC-NUMA)"),
+            diagrams.GraphEdgeSpec(source="Memory Controller", target="System Bus",
+                                   label="Address/Tag Broadcast"),
+        ],
+    )
+    assert diagrams.render_blueprint_image(bp).startswith("data:image/png;base64,")
+    badge, ans = diagrams._structural_summary_and_fallback_answer(bp)
+    assert "4 stages" in badge and "L1 Cache Array" in ans
+    card = diagrams._build_verified_card(
+        "r", [diagrams.MarkingItemSpec(point=raw, marks=2)], 2, badge, "", fallback_answer=ans
+    )
+    assert "description" not in card["marking_scheme"][0]["point"]
+    assert card["model_answer"] != "Diagram parameters verified."
+
+
+def test_slim_family_schemas_and_priority_gate():
+    import asyncio
+    from app.services.llm import _PriorityGate
+
+    course = {"course_title": "Database Management System"}
+    assert diagrams._infer_diagram_family("ER diagram for hospital", course) == "er_diagram"
+    assert diagrams._infer_diagram_family("DFA accepting strings ending in 01", course) == "automata"
+    assert diagrams._infer_diagram_family("series parallel DC resistor circuit 12V", course) == "circuit_dc"
+    assert diagrams._infer_diagram_family("NAND and XOR logic gate truth table", course) == "logic_gates"
+    assert diagrams._infer_diagram_family("simply supported 6m beam with 20kN load", course) == "beam_2d"
+
+    full_fields = len(diagrams.DiagramBlueprint.model_fields)
+    for fam, (slim_cls, _) in diagrams._SLIM_SCHEMA_BY_FAMILY.items():
+        assert len(slim_cls.model_fields) <= 12 < full_fields, fam
+
+    async def check_priority():
+        gate = _PriorityGate(1)
+        order: list[str] = []
+        async with gate.acquire(priority=0):
+            t_low = asyncio.create_task(_worker(gate, 1, "card", order))
+            await asyncio.sleep(0.01)
+            t_high = asyncio.create_task(_worker(gate, 0, "diagram", order))
+            await asyncio.sleep(0.01)
+        await asyncio.gather(t_low, t_high)
+        assert order == ["diagram", "card"]
+
+    async def _worker(gate, prio, name, order):
+        async with gate.acquire(priority=prio):
+            order.append(name)
+
+    asyncio.run(check_priority())

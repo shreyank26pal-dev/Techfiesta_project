@@ -35,6 +35,7 @@ const STEPS: { value: Step; label: string }[] = [
 ];
 
 export default function PaperStudio() {
+  const [courses, setCourses] = useState<CourseVersion[]>([]);
   const [course, setCourse] = useState<CourseVersion | null>(null);
   const [paper, setPaper] = useState<Paper | null>(null);
   const [coverage, setCoverage] = useState<CoverageReportData | null>(null);
@@ -107,11 +108,13 @@ export default function PaperStudio() {
 
   const load = useCallback(async () => {
     try {
-      const [loadedCourse, loadedPaper, loadedCoverage] = await Promise.all([
+      const [loadedCourses, loadedCourse, loadedPaper, loadedCoverage] = await Promise.all([
+        api.listCourses(),
         api.getCourse(),
         api.getPaper(),
         api.getCoverage(),
       ]);
+      setCourses(loadedCourses);
       setCourse(loadedCourse);
       setPaper(loadedPaper);
       setCoverage(loadedCoverage);
@@ -131,6 +134,36 @@ export default function PaperStudio() {
     if (nextPaper) setPaper(nextPaper);
     setCoverage(await api.getCoverage());
   }, []);
+
+  const handleSwitchCourse = async (courseVersionId: string) => {
+    const filled = paper
+      ? Object.values(paper.questions).filter((q) => q.text).length
+      : 0;
+    if (
+      filled > 0 &&
+      !window.confirm(
+        `The draft currently has ${filled} question${filled === 1 ? "" : "s"}. Switching courses will clear the current draft slots. Continue?`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const nextPaper = await api.switchCourse(courseVersionId);
+      const [nextCourse, nextCoverage] = await Promise.all([
+        api.getCourse(),
+        api.getCoverage(),
+      ]);
+      setSelectedCoId(null);
+      setAssistQid(null);
+      setCourse(nextCourse);
+      setPaper(nextPaper);
+      setCoverage(nextCoverage);
+      showGreenToast(`Switched to ${nextCourse.course_code} · ${nextCourse.course_title}`);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleSetup = async (input: SetupInput) => {
     setBusy(true);
@@ -273,7 +306,7 @@ export default function PaperStudio() {
         <div className={styles.headerLeft}>
           <h1 className="type-headline-md">Question factory</h1>
           <Badge variant="dot">
-            {course.course_code} · {course.outcomes.length} approved COs
+            {course.course_code} · {course.course_title} · {course.outcomes.length} approved COs
           </Badge>
         </div>
         <Badge>{paper.status === "final" ? "Final" : "Draft"}</Badge>
@@ -290,7 +323,15 @@ export default function PaperStudio() {
       </div>
 
       <div style={shown("setup")}>
-        <SetupForm course={course} paper={paper} busy={busy} onSave={handleSetup} />
+        <SetupForm
+          key={course._id}
+          course={course}
+          courses={courses}
+          paper={paper}
+          busy={busy}
+          onSave={handleSetup}
+          onSwitchCourse={handleSwitchCourse}
+        />
       </div>
 
       <div style={shown("tags")}>
@@ -360,6 +401,7 @@ export default function PaperStudio() {
 
             <div style={sidePanel === "options" ? undefined : { display: "none" }}>
               <OptionsPanel
+                key={course._id}
                 course={course}
                 paper={paper}
                 selectedCoId={selectedCoId}

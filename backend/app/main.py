@@ -44,6 +44,19 @@ async def readable_422(_: Request, exc: RequestValidationError):
     return JSONResponse(status_code=422, content={"detail": "; ".join(parts)})
 
 
+@app.exception_handler(Exception)
+async def readable_500(_: Request, exc: Exception):
+    """Keep CORS headers attached on unexpected 500s so browsers show the real message instead of 'Failed to fetch'."""
+    import logging
+
+    logging.getLogger("uvicorn.error").exception("Unhandled backend error: %s", exc)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Server error ({type(exc).__name__}): {exc}"},
+    )
+
+
+app.include_router(papers.courses_router, prefix="/api/v1")
 app.include_router(papers.router, prefix="/api/v1")
 app.include_router(factory.router, prefix="/api/v1")
 app.include_router(factory.usage_router, prefix="/api/v1")

@@ -68,12 +68,29 @@ class Settings:
     # Must match the system prompt used in training ("" = none).
     question_system_prompt: str = field(default_factory=lambda: os.getenv("QUESTION_SYSTEM_PROMPT", ""))
     llm_timeout_s: float = field(default_factory=lambda: float(os.getenv("LLM_TIMEOUT_S", "60")))
+    diagram_timeout_s: float = field(
+        default_factory=lambda: float(os.getenv("DIAGRAM_TIMEOUT_S", "150"))
+    )
+    local_llm_concurrency: int = field(
+        default_factory=lambda: max(1, int(os.getenv("LOCAL_LLM_CONCURRENCY", "1")))
+    )
     new_questions_per_request: int = field(default_factory=lambda: int(os.getenv("NEW_QUESTIONS", "3")))
 
-    # Gemini fallback.
+    # Tier-A Scale Backend: OpenAI-compatible / vLLM / Groq / Together GPU serving.
+    openai_compat_base_url: str = field(
+        default_factory=lambda: os.getenv("OPENAI_COMPAT_BASE_URL", "").rstrip("/")
+    )
+    openai_compat_api_key: str = field(
+        default_factory=lambda: os.getenv("OPENAI_COMPAT_API_KEY", "")
+    )
+    openai_compat_model: str = field(
+        default_factory=lambda: os.getenv("OPENAI_COMPAT_MODEL", "")
+    )
+
+    # Tier-C Cloud Fallback: Gemini Flash.
     gemini_enabled: bool = field(default_factory=lambda: _bool("GEMINI_ENABLED", True))
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
-    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.8-flash"))
+    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
 
     cors_origins: list[str] = field(
         default_factory=lambda: os.getenv(

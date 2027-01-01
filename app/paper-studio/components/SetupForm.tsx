@@ -6,14 +6,16 @@ import Card from "../../components/Card";
 import type { SetupInput } from "../api";
 import type { CourseVersion, Paper, PaperSection } from "../types";
 import { BLOOMS_NAMES } from "../types";
-import { CheckField, ErrorNote, TextField } from "./fields";
+import { CheckField, ErrorNote, SelectField, TextField } from "./fields";
 import styles from "./SetupForm.module.css";
 
 interface SetupFormProps {
   course: CourseVersion;
+  courses?: CourseVersion[];
   paper: Paper;
   busy: boolean;
   onSave: (input: SetupInput) => Promise<void>;
+  onSwitchCourse?: (courseVersionId: string) => Promise<void>;
 }
 
 interface CoRowState {
@@ -57,7 +59,14 @@ function toRow(section: PaperSection, questions: Paper["questions"]): SectionRow
   };
 }
 
-export default function SetupForm({ course, paper, busy, onSave }: SetupFormProps) {
+export default function SetupForm({
+  course,
+  courses = [],
+  paper,
+  busy,
+  onSave,
+  onSwitchCourse,
+}: SetupFormProps) {
   const [totalMarks, setTotalMarks] = useState(paper.total_marks);
   const [coRows, setCoRows] = useState<Record<string, CoRowState>>(() => {
     const rows: Record<string, CoRowState> = {};
@@ -121,24 +130,62 @@ export default function SetupForm({ course, paper, busy, onSave }: SetupFormProp
 
   return (
     <Card as="section" className={styles.form}>
+      {courses.length > 1 && onSwitchCourse && (
+        <div className={styles.block}>
+          <h2 className={`type-title-lg ${styles.blockTitle}`}>Subject / Course</h2>
+          <div className={styles.coursePickerWrap}>
+            <SelectField
+              label="Select approved syllabus course"
+              value={course._id}
+              disabled={busy}
+              onChange={async (e) => {
+                const nextId = e.target.value;
+                if (nextId === course._id) return;
+                setError(null);
+                try {
+                  await onSwitchCourse(nextId);
+                } catch (err) {
+                  setError(
+                    err instanceof Error ? err.message : "The course could not be switched.",
+                  );
+                }
+              }}
+            >
+              {courses.map((c) => (
+                <option key={c._id} value={c._id}>
+                  {c.course_code} — {c.course_title} ({c.outcomes.length} COs)
+                </option>
+              ))}
+            </SelectField>
+          </div>
+        </div>
+      )}
+
       <div className={styles.block}>
         <h2 className={`type-title-lg ${styles.blockTitle}`}>
-          {course.course_title} — COs this paper tests
+          {course.course_code} · {course.course_title} — COs this paper tests
         </h2>
         {course.outcomes.map((co) => {
-          const row = coRows[co.co_id];
+          const row = coRows[co.co_id] ?? { ticked: true, min_marks: 2 };
           return (
             <div key={co.co_id} className={styles.coRow}>
-              <CheckField
-                label={`${co.co_id}: ${co.statement} (${BLOOMS_NAMES[co.blooms_level]})`}
-                checked={row.ticked}
-                onChange={(e) =>
-                  setCoRows((prev) => ({
-                    ...prev,
-                    [co.co_id]: { ...row, ticked: e.target.checked },
-                  }))
-                }
-              />
+              <div className={styles.coMain}>
+                <CheckField
+                  label={`${co.co_id}: ${co.statement} (${BLOOMS_NAMES[co.blooms_level]})`}
+                  checked={row.ticked}
+                  onChange={(e) =>
+                    setCoRows((prev) => ({
+                      ...prev,
+                      [co.co_id]: { ...row, ticked: e.target.checked },
+                    }))
+                  }
+                />
+                {co.topics && co.topics.length > 0 && (
+                  <p className={styles.coTopics}>
+                    Syllabus topics: {co.topics.join(" · ")}
+                  </p>
+                )}
+              </div>
               {row.ticked && (
                 <span className={styles.minMarks}>
                   <span className={styles.minMarksLabel}>Minimum marks</span>
