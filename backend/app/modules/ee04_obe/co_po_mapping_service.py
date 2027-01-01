@@ -6,12 +6,12 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import HTTPException, status
-from pydantic import BaseModel
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from sqlalchemy.orm import Session
 
 from app.core.models import CoreCourse, CoreProgramOutcome
+from app.modules.ee04_obe.co_po_nemotron_mapper import map_course_outcomes_nemotron
 from app.modules.ee04_obe.models import ObeCoPoMapping, ObeCourseOutcome
 from app.modules.ee04_obe.schemas import (
     CellValueType,
@@ -24,7 +24,6 @@ from app.modules.ee04_obe.schemas import (
     ValidationFlagDTO,
 )
 from app.shared.doc_converter import convert_to_target_format
-from app.shared.llm_client import llm_client
 
 BLOOM_DISPLAY_MAP = {
     "L1_REMEMBER": "Remember",
@@ -606,17 +605,6 @@ def import_course_matrix(
     return serialize_course_matrix(db, course_id)
 
 
-class _AiCellRationaleItem(BaseModel):
-    co_code: str
-    po_code: str
-    level: int
-    rationale: str
-
-
-class _AiMatrixSuggestionPayload(BaseModel):
-    suggestions: list[_AiCellRationaleItem]
-
-
 def _score_tfidf_similarity(cos: list[ObeCourseOutcome], pos: list[CoreProgramOutcome], context_notes: str) -> dict[tuple[str, str], tuple[int, str]]:
     """Compute deterministic CO x PO/PSO suggestions via TF-IDF + engineering keyword alignment."""
     co_texts = [f"{c.statement} {context_notes}".strip() for c in cos]
@@ -677,40 +665,26 @@ def ai_suggest_matrix(
     if not co_rows or not po_rows:
         return serialize_course_matrix(db, course_id)
 
-    baseline = _score_tfidf_similarity(co_rows, po_rows, context_notes)
-    fallback_payload = {
-        "suggestions": [
-            {"co_code": co_c, "po_code": po_c, "level": lvl, "rationale": rat}
-            for (co_c, po_c), (lvl, rat) in baseline.items()
-        ]
-    }
-    prompt = (
-        f"Map Course Outcomes to NBA Program Outcomes for {course.code} - {course.title}.\n"
-        "Use integer levels: 3=High, 2=Medium, 1=Low, 0=NA.\n"
-        f"COs: {[(c.co_code, c.statement) for c in co_rows]}\n"
-        f"POs: {[(p.code, p.title) for p in po_rows]}\n"
-        f"Additional context: {context_notes}\n"
+    nemotron_map = map_course_outcomes_nemotron(
+        course=course,
+        cos=co_rows,
+        pos=po_rows,
+        context_notes=context_notes,
     )
-    llm_res = llm_client.generate_structured(
-        prompt=prompt,
-        response_schema=_AiMatrixSuggestionPayload,
-        cache_key=f"co-po-matrix-{course.id}",
-        fallback_payload=fallback_payload,
-        has_images_or_diagrams=False,
-    )
+    baseline = nemotron_map if nemotron_map is not None else _score_tfidf_similarity(co_rows, po_rows, context_notes)
     suggestion_map = {
-        (s.co_code.upper(), s.po_code.upper()): (
-            s.level if s.level in (0, 1, 2, 3) else 0,
-            s.rationale,
+        (co_c.upper(), po_c.upper()): (
+            lvl if lvl in (0, 1, 2, 3) else 0,
+            rat,
         )
-        for s in llm_res.suggestions
+        for (co_c, po_c), (lvl, rat) in baseline.items()
     }
 
     for co in co_rows:
         for po in po_rows:
             lvl, rat = suggestion_map.get(
                 (co.co_code.upper(), po.code.upper()),
-                baseline.get((co.co_code, po.code), (0, f"No direct correlation detected for {co.co_code} and {po.code}.")),
+                (0, f"No direct correlation detected for {co.co_code} and {po.code}."),
             )
             existing = (
                 db.query(ObeCoPoMapping)

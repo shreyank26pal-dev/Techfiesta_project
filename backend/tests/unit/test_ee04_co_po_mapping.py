@@ -1,15 +1,18 @@
 """Unit and API tests for Feature 1.2 (CO-PO/PSO Mapping) and Feature 1.1 enhancements."""
 
+import httpx
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core import config as core_config
 from app.core import database as core_database
 from app.core.database import Base, get_db
 from app.main import create_app
 from app.modules.ee01_learning.seed_cs301 import seed_golden_ee01
 from app.modules.ee04_obe.seed_obe import seed_golden_obe
+from app.modules.ee04_obe.system_one_analyzer import DEFAULT_DECISION_MODEL, DEFAULT_DECISION_URL
 
 
 def _build_client(tmp_path):
@@ -157,7 +160,12 @@ def test_disagreement_note_enforcement_submit_and_hod_workflow(tmp_path):
     assert read_only.json()["detail"]["error"]["code"] == "MATRIX_READ_ONLY"
 
 
-def test_ai_suggest_and_exports(tmp_path):
+def test_ai_suggest_and_exports(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "app.modules.ee04_obe.co_po_nemotron_mapper.get_settings",
+        lambda: core_config.Settings(nvidia_api_key="", _env_file=None),
+    )
+    monkeypatch.setenv("NVIDIA_API_KEY", "")
     client = _build_client(tmp_path)
 
     suggested = client.post(
@@ -234,3 +242,69 @@ def test_ee04_co_setting_doc_ids_context_notes_and_single_co_patch(tmp_path):
     assert patched["co_code"] == "CO1"
     assert "recurrence relations" in patched["statement"]
     assert patched["bloom_target_level"] == "L4_ANALYZE"
+
+
+def test_ai_suggest_uses_nemotron_decision_when_key_set(tmp_path, monkeypatch):
+    fake_settings = core_config.Settings(nvidia_api_key="test-nvidia-key", _env_file=None)
+    monkeypatch.setattr("app.modules.ee04_obe.co_po_nemotron_mapper.get_settings", lambda: fake_settings)
+
+    recorded_calls: list[dict] = []
+
+    def fake_post(url, headers=None, json=None, **kwargs):
+        recorded_calls.append({"url": url, "headers": headers, "json": json})
+        answers = {}
+        for po_code in json["questions"]:
+            if po_code == "PO1":
+                answers[po_code] = {"choice": "3", "probabilities": {"0": 0.05, "1": 0.10, "2": 0.15, "3": 0.70}}
+            elif po_code == "PO7":
+                answers[po_code] = {"choice": "0", "probabilities": {"0": 0.85, "1": 0.10, "2": 0.03, "3": 0.02}}
+            else:
+                answers[po_code] = {"choice": "2", "probabilities": {"0": 0.05, "1": 0.15, "2": 0.65, "3": 0.15}}
+        return httpx.Response(200, json={"answers": answers}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr("app.modules.ee04_obe.co_po_nemotron_mapper.httpx.post", fake_post)
+
+    client = _build_client(tmp_path)
+    resp = client.post(
+        "/api/v1/obe/co-po-mapping/courses/cs301-2026/ai-suggest",
+        json={"overwrite_manual": True, "context_notes": "Emphasize algorithm labs."},
+        headers=FACULTY_HEADERS,
+    )
+    assert resp.status_code == 200
+    payload = resp.json()
+
+    # 6 COs => 6 batched Nemotron calls (15 PO/PSO questions each)
+    assert len(recorded_calls) == 6
+    for call in recorded_calls:
+        assert call["url"] == DEFAULT_DECISION_URL
+        assert call["headers"]["Authorization"] == "Bearer test-nvidia-key"
+        assert call["json"]["model"] == DEFAULT_DECISION_MODEL
+        assert call["json"]["state"]["additional_context"] == "Emphasize algorithm labs."
+        assert len(call["json"]["questions"]) == 15
+
+    assert len(payload["cells"]) == 6 * 15
+    assert payload["cells"]["CO1::PO1"]["value"] == "3"
+    assert "Nemotron Decision" in payload["cells"]["CO1::PO1"]["rationale"]
+    assert "70% confidence" in payload["cells"]["CO1::PO1"]["rationale"]
+    assert payload["cells"]["CO1::PO7"]["value"] == "NA"
+    assert payload["cells"]["CO1::PO2"]["value"] == "2"
+
+
+def test_ai_suggest_nemotron_error_returns_502(tmp_path, monkeypatch):
+    fake_settings = core_config.Settings(nvidia_api_key="test-nvidia-key", _env_file=None)
+    monkeypatch.setattr("app.modules.ee04_obe.co_po_nemotron_mapper.get_settings", lambda: fake_settings)
+
+    def fake_post(url, headers=None, json=None, **kwargs):
+        req = httpx.Request("POST", url)
+        return httpx.Response(500, text="upstream error", request=req)
+
+    monkeypatch.setattr("app.modules.ee04_obe.co_po_nemotron_mapper.httpx.post", fake_post)
+
+    client = _build_client(tmp_path)
+    resp = client.post(
+        "/api/v1/obe/co-po-mapping/courses/cs301-2026/ai-suggest",
+        json={"overwrite_manual": True},
+        headers=FACULTY_HEADERS,
+    )
+    assert resp.status_code == 502
+    assert resp.json()["detail"]["error"]["code"] == "SYSTEM_ONE_ERROR"

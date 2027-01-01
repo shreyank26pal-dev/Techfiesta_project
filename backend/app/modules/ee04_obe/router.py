@@ -745,7 +745,7 @@ def post_ai_suggest_matrix(
     db: Session = Depends(get_db),
     _: CurrentUser = Depends(require_role([UserRole.FACULTY, UserRole.ADMIN, UserRole.HOD])),
 ) -> CourseMatrixRecordDTO:
-    """Compute TF-IDF + LLM AI correlation suggestions & rationales across all CO x PO/PSO cells."""
+    """Compute Nemotron Decision AI correlation suggestions & rationales across all CO x PO/PSO cells."""
     return ai_suggest_matrix(
         db=db,
         course_id=course_id,
