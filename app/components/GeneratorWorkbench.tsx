@@ -11,10 +11,12 @@ import {
   formatBloom,
   formatQuality,
 } from "../lib/outcomeFormat";
+import { SYSTEM_ONE_CRITERIA } from "../lib/systemOneCriteria";
 import type {
   GeneratorResult,
   SaveItem,
 } from "../lib/generatorTypes";
+import ScoreBreakdown, { toneFor } from "./ScoreBreakdown";
 import styles from "./GeneratorWorkbench.module.css";
 
 export type WorkbenchMode = "idle" | "generate" | "analyze";
@@ -194,19 +196,144 @@ function OutcomePieChart({
         </span>
       </div>
       <div className={styles.pieLegend}>
-        <span className={styles.pieLegendItem} title="Good (80+)">
+        <span className={styles.pieLegendItem} title="Acceptable (80+)">
           <span className={`${styles.pieDot} ${styles.pieDotGood}`} aria-hidden="true" />
-          <span>{good}</span>
+          <span>Acceptable</span>
         </span>
         <span className={styles.pieLegendItem} title="Poor (50–79)">
           <span className={`${styles.pieDot} ${styles.pieDotPoor}`} aria-hidden="true" />
-          <span>{poor}</span>
+          <span>Poor</span>
         </span>
-        <span className={styles.pieLegendItem} title="Erroneous (<50)">
+        <span className={styles.pieLegendItem} title="Inaccurate (<50)">
           <span className={`${styles.pieDot} ${styles.pieDotError}`} aria-hidden="true" />
-          <span>{erroneous}</span>
+          <span>Inaccurate</span>
         </span>
       </div>
+    </div>
+  );
+}
+
+const CRITERIA_SUMMARY_SIZE = 32;
+const CRITERIA_SUMMARY_STROKE = 7;
+const CRITERIA_SUMMARY_RADIUS =
+  (CRITERIA_SUMMARY_SIZE - CRITERIA_SUMMARY_STROKE) / 2;
+const CRITERIA_SUMMARY_CENTER = CRITERIA_SUMMARY_SIZE / 2;
+const CRITERIA_SUMMARY_CIRCUMFERENCE =
+  2 * Math.PI * CRITERIA_SUMMARY_RADIUS;
+
+const CRITERIA_TONE_COLORS = {
+  high: "#fed7aa",
+  moderate: "#fde68a",
+  low: "#bae6fd",
+  noData: "#e2e8f0",
+} as const;
+
+/**
+ * One mini pie per analyzer criterion: how the analyzed outcomes spread
+ * across risk levels for that criterion. Thresholds match the
+ * ScoreBreakdown tooltip tones (>0.5 high, >=0.2 moderate, else low).
+ */
+function CriteriaSummary({ outcomes }: { outcomes: CoSystemOneOutcome[] }) {
+  const rows = useMemo(
+    () =>
+      SYSTEM_ONE_CRITERIA.map((criterion) => {
+        let high = 0;
+        let moderate = 0;
+        let low = 0;
+        let missing = 0;
+        for (const outcome of outcomes) {
+          const raw = outcome.criteria[criterion.id];
+          const value =
+            typeof raw === "number" && !Number.isNaN(raw) ? raw : null;
+          if (value === null) {
+            missing += 1;
+            continue;
+          }
+          const tone = toneFor(Math.max(0, Math.min(1, value)));
+          if (tone === "error") high += 1;
+          else if (tone === "warning") moderate += 1;
+          else low += 1;
+        }
+        return { criterion, high, moderate, low, missing };
+      }),
+    [outcomes]
+  );
+
+  return (
+    <div className={styles.criteriaSummary} aria-label="Per-criterion summary">
+      {rows.map(({ criterion, high, moderate, low, missing }) => {
+        const total = high + moderate + low;
+        const slices: Array<{ color: string; value: number }> = [];
+        if (high > 0)
+          slices.push({ color: CRITERIA_TONE_COLORS.high, value: high });
+        if (moderate > 0)
+          slices.push({
+            color: CRITERIA_TONE_COLORS.moderate,
+            value: moderate,
+          });
+        if (low > 0)
+          slices.push({ color: CRITERIA_TONE_COLORS.low, value: low });
+        const title =
+          total === 0
+            ? `${criterion.name}: no data`
+            : `${criterion.name}: High ${high} · Moderate ${moderate} · Low ${low}${
+                missing > 0 ? ` · Not scored ${missing}` : ""
+              }`;
+        return (
+          <div
+            key={criterion.id}
+            className={styles.criteriaSummaryItem}
+            title={title}
+          >
+            <svg
+              className={styles.criteriaSummarySvg}
+              width={CRITERIA_SUMMARY_SIZE}
+              height={CRITERIA_SUMMARY_SIZE}
+              viewBox={`0 0 ${CRITERIA_SUMMARY_SIZE} ${CRITERIA_SUMMARY_SIZE}`}
+              aria-hidden="true"
+            >
+              {slices.length === 0 ? (
+                <circle
+                  cx={CRITERIA_SUMMARY_CENTER}
+                  cy={CRITERIA_SUMMARY_CENTER}
+                  r={CRITERIA_SUMMARY_RADIUS}
+                  fill="none"
+                  stroke={CRITERIA_TONE_COLORS.noData}
+                  strokeWidth={CRITERIA_SUMMARY_STROKE}
+                />
+              ) : (
+                slices.map((slice, index) => {
+                  const fraction = slice.value / total;
+                  const dash = `${Math.max(
+                    0,
+                    fraction * CRITERIA_SUMMARY_CIRCUMFERENCE - 0.75
+                  )} ${CRITERIA_SUMMARY_CIRCUMFERENCE}`;
+                  const rotation = slices
+                    .slice(0, index)
+                    .reduce(
+                      (sum, previous) => sum + (previous.value / total) * 360,
+                      0
+                    );
+                  return (
+                    <circle
+                      key={`${criterion.id}-${slice.color}`}
+                      cx={CRITERIA_SUMMARY_CENTER}
+                      cy={CRITERIA_SUMMARY_CENTER}
+                      r={CRITERIA_SUMMARY_RADIUS}
+                      fill="none"
+                      stroke={slice.color}
+                      strokeWidth={CRITERIA_SUMMARY_STROKE}
+                      strokeDasharray={dash}
+                      transform={`rotate(${rotation - 90} ${CRITERIA_SUMMARY_CENTER} ${CRITERIA_SUMMARY_CENTER})`}
+                    />
+                  );
+                })
+              )}
+            </svg>
+            <span className={styles.criteriaSummaryName}>{criterion.name}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -405,6 +532,9 @@ function AnalyzeReport({
       >
         <div className={styles.overallHeader}>
           <h3 className={styles.overallTitle}>Overall analysis</h3>
+          {outcomes.length > 0 && (
+            <CriteriaSummary outcomes={outcomes} />
+          )}
           <OutcomePieChart
             good={counts.good}
             poor={counts.poor}
@@ -454,15 +584,17 @@ function AnalyzeReport({
                   onShowTooltip={showTooltip}
                   onHideTooltip={scheduleHideTooltip}
                 />
-                <div
+                <ScoreBreakdown
+                  score={outcome.score}
+                  criteria={outcome.criteria}
                   className={`${styles.analysisScore} ${scoreToneClass}`}
-                  aria-label={`Score ${outcome.score} out of 100`}
+                  label={`Score ${outcome.score} out of 100. Hover for category breakdown.`}
                 >
                   <span className={styles.analysisScoreValue}>
                     {outcome.score}
                   </span>
                   <span className={styles.analysisScoreDenom}>/100</span>
-                </div>
+                </ScoreBreakdown>
               </div>
               {(onAddToSelected || onSaveAnalyzed) && (
                 <div className={styles.analysisCardActions}>

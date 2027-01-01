@@ -20,6 +20,7 @@ import {
   normalizeBloomLevel,
   sortByCoNumber,
 } from "../lib/outcomeFormat";
+import ScoreBreakdown from "./ScoreBreakdown";
 import styles from "./SavedOutcomesView.module.css";
 
 export interface SavedOutcomesViewProps {
@@ -30,6 +31,7 @@ export interface SavedOutcomesViewProps {
 
 interface SavedSystemOneAnalysis {
   score: number;
+  criteria: Record<string, number | null>;
   flagged_regions: CoSystemOneRegion[];
 }
 
@@ -90,8 +92,13 @@ function extractSystemOne(
   const regions = Array.isArray(obj.flagged_regions)
     ? (obj.flagged_regions as CoSystemOneRegion[])
     : [];
+  const criteria =
+    obj.criteria && typeof obj.criteria === "object"
+      ? (obj.criteria as Record<string, number | null>)
+      : {};
   return {
     score: Math.round(Math.max(0, Math.min(100, obj.score))),
+    criteria,
     flagged_regions: regions,
   };
 }
@@ -811,16 +818,9 @@ export default function SavedOutcomesView({
             const editing = editingId === key;
             const saving = savingId === key;
             const analysis = extractSystemOne(outcome.quality_feedback);
-            const rowToneClass = analysis
-              ? analysis.score >= 80
-                ? styles.rowGood
-                : analysis.score >= 50
-                  ? styles.rowPoor
-                  : styles.rowError
-              : "";
 
             return (
-              <li key={key} className={`${styles.row} ${rowToneClass}`}>
+              <li key={key} className={styles.row}>
                 <div className={styles.rowTop}>
                   <span className={styles.codePill}>{outcome.co_code}</span>
                   {editing ? (
@@ -936,9 +936,11 @@ export default function SavedOutcomesView({
                           onShowTooltip={showTooltip}
                           onHideTooltip={scheduleHideTooltip}
                         />
-                        <div
+                        <ScoreBreakdown
+                          score={analysis.score}
+                          criteria={analysis.criteria}
                           className={styles.analysisScore}
-                          aria-label={`Score ${analysis.score} out of 100`}
+                          label={`Score ${analysis.score} out of 100. Hover for category breakdown.`}
                         >
                           <span className={styles.analysisScoreValue}>
                             {analysis.score}
@@ -946,7 +948,7 @@ export default function SavedOutcomesView({
                           <span className={styles.analysisScoreDenom}>
                             /100
                           </span>
-                        </div>
+                        </ScoreBreakdown>
                       </>
                     ) : (
                       <p className={styles.statement}>{outcome.statement}</p>

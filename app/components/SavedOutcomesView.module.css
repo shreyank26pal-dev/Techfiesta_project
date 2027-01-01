@@ -391,27 +391,6 @@
   box-shadow: var(--shadow-sm);
 }
 
-.rowGood {
-  background:
-    radial-gradient(120% 70% at 25% 110%, rgba(186, 230, 253, 0.36), transparent 62%),
-    radial-gradient(110% 65% at 85% 112%, rgba(224, 242, 254, 0.24), transparent 60%),
-    var(--color-surface-lowest);
-}
-
-.rowPoor {
-  background:
-    radial-gradient(120% 70% at 25% 110%, rgba(221, 214, 254, 0.38), transparent 62%),
-    radial-gradient(110% 65% at 85% 112%, rgba(233, 213, 255, 0.22), transparent 60%),
-    var(--color-surface-lowest);
-}
-
-.rowError {
-  background:
-    radial-gradient(120% 70% at 25% 110%, rgba(253, 186, 116, 0.34), transparent 62%),
-    radial-gradient(110% 65% at 85% 112%, rgba(254, 215, 170, 0.22), transparent 60%),
-    var(--color-surface-lowest);
-}
-
 .rowBody {
   display: flex;
   align-items: center;
