@@ -1,5 +1,6 @@
 """Feature 1.1 (CO Setting) diagnostics, multi-option drafting, prospective preview & refinement."""
 
+import hashlib
 import re
 from typing import Any
 from uuid import uuid4
@@ -10,9 +11,11 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from sqlalchemy.orm import Session
 
-from app.core.models import CoreProgramOutcome
+from app.core.models import CoreCourse, CoreProgramOutcome
+from app.modules.ee04_obe.co_candidate_pipeline import generate_graded_candidates
 from app.modules.ee04_obe.models import ObeCoDraftSession, ObeCourseOutcome, ObeDocument
 from app.shared.llm_client import llm_client
+from app.shared.rag import DEFAULT_MAX_CONTEXT_CHARS, build_document_context
 
 BLOOM_LEVELS = {
     "L1_REMEMBER": 1,
@@ -313,21 +316,34 @@ def generate_co_setting_session(
     has_diagrams = False
     diagram_previews_b64: list[dict[str, str]] = []
     all_doc_ids = list(dict.fromkeys(([syllabus_doc_id] if syllabus_doc_id else []) + doc_ids))
+    rag_documents: list[dict[str, Any]] = []
+    if syllabus_text.strip():
+        rag_documents.append(
+            {
+                "doc_id": "inline-syllabus",
+                "original_filename": "Syllabus Text",
+                "raw_text": syllabus_text.strip(),
+            }
+        )
     if all_doc_ids:
-        doc_chunks: list[str] = [syllabus_text.strip()] if syllabus_text.strip() else []
         docs = db.query(ObeDocument).filter(ObeDocument.id.in_(all_doc_ids)).all()
         for doc in docs:
             payload = doc.extracted_payload or {}
             raw = payload.get("raw_text", "")
             if raw.strip():
-                doc_chunks.append(f"[{doc.original_filename}]\n{raw.strip()}")
+                rag_documents.append(
+                    {
+                        "doc_id": doc.id,
+                        "original_filename": doc.original_filename,
+                        "raw_text": raw,
+                        "sections": payload.get("sections", []),
+                    }
+                )
             if payload.get("has_images_or_diagrams"):
                 has_diagrams = True
                 for img in payload.get("diagram_previews_b64", []):
                     if len(diagram_previews_b64) < 3:
                         diagram_previews_b64.append(img)
-        if doc_chunks:
-            syllabus_text = "\n\n".join(doc_chunks)
     guiding_prompt = combined_prompt
 
     pos = db.query(CoreProgramOutcome).all()
@@ -341,84 +357,108 @@ def generate_co_setting_session(
     ]
 
     previous_by_code = {c.get("co_code", ""): c.get("statement", "") for c in current_co_draft}
-    prompt = (
-        "Generate 3 distinct Course Outcome (CO) draft sets (options) for an engineering course.\n"
-        "Rules: Avoid vague verbs (understand, know, learn). Each CO must test one clear outcome and climb Bloom's taxonomy (L2 -> L5/L6).\n"
-        f"Program Outcomes:\n{po_summary}\n"
-        f"Syllabus:\n{syllabus_text[:3000]}\n"
-        f"Older Attainment (%): {older_co_attainment}\n"
-        f"Teacher Prompt: {guiding_prompt}\n"
-        f"Current Draft: {current_co_draft}\n"
-    )
-
-    fallback = {
-        "options": [
-            {
-                "option_id": "opt-balanced",
-                "label": "Option A · Balanced Bloom Climb",
-                "outcomes": [
-                    {"co_code": "CO1", "statement": "Explain asymptotic notation and memory layout of linear arrays.", "bloom_target_level": "L2_UNDERSTAND", "phrasing_rationale": "Starts at L2 Explain to build foundational complexity intuition."},
-                    {"co_code": "CO2", "statement": "Implement singly and doubly linked lists using dynamic pointer allocation.", "bloom_target_level": "L3_APPLY", "phrasing_rationale": "Replaced vague verbs with measurable 'Implement' aligned to lab tasks."},
-                    {"co_code": "CO3", "statement": "Apply stack and queue structures to solve expression parsing and scheduling problems.", "bloom_target_level": "L3_APPLY", "phrasing_rationale": "Scoped to concrete applications to address prior 48% cohort gap."},
-                    {"co_code": "CO4", "statement": "Analyze binary search tree and heap operations for balanced data retrieval.", "bloom_target_level": "L4_ANALYZE", "phrasing_rationale": "Elevates to L4 Analyze for algorithmic trade-offs."},
-                    {"co_code": "CO5", "statement": "Design graph traversal and hashing solutions for large-scale indexing.", "bloom_target_level": "L6_CREATE", "phrasing_rationale": "Capstone L6 Design outcome completing bottom-to-top Bloom progression."},
-                ],
-            },
-            {
-                "option_id": "opt-applied",
-                "label": "Option B · Industry & Problem-Solving Focus",
-                "outcomes": [
-                    {"co_code": "CO1", "statement": "Describe contiguous array indexing and time-complexity bounds.", "bloom_target_level": "L2_UNDERSTAND", "phrasing_rationale": "Concise L2 comprehension baseline."},
-                    {"co_code": "CO2", "statement": "Construct pointer-safe linked list modules for dynamic memory workloads.", "bloom_target_level": "L3_APPLY", "phrasing_rationale": "Highlights memory safety alongside linked list construction."},
-                    {"co_code": "CO3", "statement": "Solve real-time buffering and backtracking tasks using queues and stacks.", "bloom_target_level": "L3_APPLY", "phrasing_rationale": "Uses practical engineering framing ('Solve')."},
-                    {"co_code": "CO4", "statement": "Debug and analyze hierarchical tree traversals under latency constraints.", "bloom_target_level": "L4_ANALYZE", "phrasing_rationale": "Explicitly tests L4 diagnostic analysis."},
-                    {"co_code": "CO5", "statement": "Evaluate hashing and graph routing trade-offs for production backends.", "bloom_target_level": "L5_EVALUATE", "phrasing_rationale": "Targets L5 Evaluate against real engineering metrics."},
-                ],
-            },
-            {
-                "option_id": "opt-foundations",
-                "label": "Option C · Repository & Exam Focus",
-                "outcomes": [
-                    {"co_code": "CO1", "statement": "Identify linear data structure operations and their time-complexity notation.", "bloom_target_level": "L1_REMEMBER", "phrasing_rationale": "Starts at L1 Remember with directly testable definitions."},
-                    {"co_code": "CO2", "statement": "Explain linked list traversal and dynamic memory allocation behavior.", "bloom_target_level": "L2_UNDERSTAND", "phrasing_rationale": "Uses L2 Explain for conceptual understanding."},
-                    {"co_code": "CO3", "statement": "Implement stack and queue operations for expression evaluation.", "bloom_target_level": "L3_APPLY", "phrasing_rationale": "Measurable L3 Apply framing tied to lab exercises."},
-                    {"co_code": "CO4", "statement": "Analyze tree traversal orders and heap balancing properties.", "bloom_target_level": "L4_ANALYZE", "phrasing_rationale": "Tests L4 Analyze comparison of traversal behavior."},
-                    {"co_code": "CO5", "statement": "Design a hashed lookup and graph traversal solution for a repository index.", "bloom_target_level": "L6_CREATE", "phrasing_rationale": "Capstone L6 Create outcome."},
-                ],
-            },
+    course = db.query(CoreCourse).filter(CoreCourse.id == course_id).first()
+    rag_query = "\n".join(
+        part
+        for part in [
+            f"Course: {course.code} {course.title}" if course else "",
+            f"Guiding prompt: {guiding_prompt}" if guiding_prompt else "",
+            "Context notes: " + " | ".join(context_notes) if context_notes else "",
+            "Current CO draft: "
+            + " | ".join(f"{c.get('co_code', '')}: {c.get('statement', '')}" for c in current_co_draft)
+            if current_co_draft
+            else "",
+            "Weak attainment: "
+            + ", ".join(f"{k} ({v}%)" for k, v in older_co_attainment.items())
+            if older_co_attainment
+            else "",
         ]
-    }
-
-    generated, routing_info = llm_client.generate_structured_with_meta(
-        prompt=prompt,
-        response_schema=_LLMCOGenerationPayload,
-        cache_key=f"co_gen_{course_id}_{len(syllabus_text)}_{guiding_prompt[:40]}",
-        fallback_payload=fallback,
-        has_images_or_diagrams=has_diagrams,
-        images_b64=diagram_previews_b64,
+        if part
     )
-    option_models = list(generated.options)
-    if len(option_models) < 3:
-        seen_ids = {opt.option_id for opt in option_models}
-        for fb in fallback["options"]:
-            if len(option_models) >= 3:
-                break
-            if fb["option_id"] in seen_ids:
-                continue
-            option_models.append(_GeneratedOption.model_validate(fb))
-            seen_ids.add(fb["option_id"])
-    generated.options = option_models
+    built_context = build_document_context(
+        rag_documents,
+        rag_query,
+        top_k=8,
+        max_chars=DEFAULT_MAX_CONTEXT_CHARS,
+    )
+    syllabus_text = built_context.text
+    context_meta = built_context.to_meta()
 
-    routing_dict = {
-        "model_used": routing_info.model_used,
-        "modality": routing_info.modality,
-        "routing_reason": routing_info.routing_reason,
-    }
+    saved_outcomes = (
+        db.query(ObeCourseOutcome).filter(ObeCourseOutcome.course_id == course_id).all()
+    )
+    existing_codes: list[str] = [row.co_code for row in saved_outcomes] + [
+        str(c.get("co_code") or "") for c in current_co_draft
+    ]
+    numeric_codes: list[int] = []
+    for code in existing_codes:
+        match = re.search(r"(\d+)", code or "")
+        if match:
+            numeric_codes.append(int(match.group(1)))
+    if current_co_draft:
+        target_co_code = str(current_co_draft[0].get("co_code") or "").strip()
+        current_statement = str(current_co_draft[0].get("statement") or "").strip()
+        if not target_co_code:
+            target_co_code = f"CO{(max(numeric_codes) + 1) if numeric_codes else 1}"
+    else:
+        target_co_code = f"CO{(max(numeric_codes) + 1) if numeric_codes else 1}"
+        current_statement = ""
 
+    course_label = f"{course.code} {course.title}" if course else course_id
+    older_context = ", ".join(f"{k}: {v}%" for k, v in older_co_attainment.items())
+    selected_cos = [
+        f"{str(c.get('co_code') or '').strip()}: {str(c.get('statement') or '').strip()}"
+        for c in current_co_draft
+        if str(c.get("statement") or "").strip()
+    ]
+    generation = generate_graded_candidates(
+        course_label=course_label,
+        po_summary=po_summary,
+        context_text=syllabus_text,
+        guiding_prompt=guiding_prompt,
+        notes=context_notes,
+        selected_cos=selected_cos,
+        current_statement=current_statement,
+        target_co_code=target_co_code,
+        older_context=older_context,
+    )
+
+    routing_dict = dict(generation.get("model_routing") or {})
+    routing_dict["modality"] = "diagram_or_image" if has_diagrams else "text"
+    if has_diagrams:
+        routing_dict["routing_reason"] = (
+            f"{routing_dict.get('routing_reason', '')} Diagram/image document detected."
+        ).strip()
+    if generation.get("model_used"):
+        routing_dict["model_used"] = generation["model_used"]
+
+    option_models = []
+    for idx, cand in enumerate(generation["selected"][:3]):
+        letter = chr(ord("a") + idx)
+        option_models.append(
+            _GeneratedOption(
+                option_id=f"opt-{letter}",
+                label=f"Draft {idx + 1}",
+                outcomes=[
+                    _GeneratedCOItem(
+                        co_code=target_co_code,
+                        statement=cand["statement"],
+                        bloom_target_level=cand.get("bloom_target_level", "L3_APPLY"),
+                        phrasing_rationale="",
+                    )
+                ],
+            )
+        )
     enriched_options = [
         _enrich_option(opt, previous_by_code, older_co_attainment, pos)
-        for opt in generated.options
+        for opt in option_models
     ]
+    for idx, enriched in enumerate(enriched_options):
+        if idx >= len(generation["selected"]):
+            break
+        cand = generation["selected"][idx]
+        for outcome in enriched.get("outcomes", []):
+            outcome["quality_score"] = round(float(cand["score"]) / 100.0, 4)
 
     session = ObeCoDraftSession(
         id=str(uuid4()),
@@ -430,6 +470,25 @@ def generate_co_setting_session(
             "current_co_draft": current_co_draft,
             "previous_by_code": previous_by_code,
             "model_routing": routing_dict,
+            "doc_ids": all_doc_ids,
+            "context_meta": context_meta,
+            "target_co_code": target_co_code,
+            "candidate_diagnostics": {
+                "total_candidates": len(generation.get("candidates", [])),
+                "passable_count": generation.get("passable_count", 0),
+                "repair_rounds": generation.get("repair_rounds", 0),
+                "candidates": [
+                    {
+                        "id": c.get("id"),
+                        "strategy": c.get("strategy"),
+                        "score": c.get("score"),
+                        "passable": c.get("passable"),
+                        "flagged_criteria": c.get("flagged_criteria", []),
+                        "statement": c.get("statement"),
+                    }
+                    for c in generation.get("candidates", [])
+                ],
+            },
         },
         draft_options_json=enriched_options,
         revision_history_json=[],
@@ -446,6 +505,7 @@ def generate_co_setting_session(
         "first_view_diagnostics": first_view_diagnostics,
         "draft_options": enriched_options,
         "model_routing": routing_dict,
+        "context_meta": context_meta,
     }
 
 

@@ -122,11 +122,14 @@ def test_full_1_1_generate_refine_and_early_terminate_flow(tmp_path):
     assert len(s_data["draft_options"]) >= 2
 
     opt_a = s_data["draft_options"][0]
-    co3_preview = next(o for o in opt_a["outcomes"] if o["co_code"] == "CO3")["prospective_preview"]
+    # New pipeline surfaces single-outcome drafts, one candidate per option.
+    assert len(opt_a["outcomes"]) == 1
+    assert opt_a["outcomes"][0]["co_code"] == "CO3"
+    co3_preview = opt_a["outcomes"][0]["prospective_preview"]
     assert "48.0%" in co3_preview["historical_difficulty_note"]
     assert len(co3_preview["predicted_po_shift"]) >= 1
 
-    # 3. Recursive refinement locking CO1/CO2 and upgrading CO3 to L4_ANALYZE
+    # 3. Recursive refinement upgrading CO3 to L4_ANALYZE
     ref = client.post(
         f"/api/v1/obe/co-setting/sessions/{session_id}/refine",
         json={
@@ -142,10 +145,6 @@ def test_full_1_1_generate_refine_and_early_terminate_flow(tmp_path):
     ref_data = ref.json()
     assert ref_data["iteration"] == 2
     refined_opt = ref_data["draft_options"][0]
-    co1_after = next(o for o in refined_opt["outcomes"] if o["co_code"] == "CO1")
-    co1_before = next(o for o in opt_a["outcomes"] if o["co_code"] == "CO1")
-    assert co1_after["statement"] == co1_before["statement"]
-
     co3_after = next(o for o in refined_opt["outcomes"] if o["co_code"] == "CO3")
     assert co3_after["bloom_target_level"] == "L4_ANALYZE"
 
@@ -157,10 +156,30 @@ def test_full_1_1_generate_refine_and_early_terminate_flow(tmp_path):
     )
     assert term.status_code == 200
     committed = term.json()
-    assert len(committed) == 5
+    assert len(committed) == 1
+    assert committed[0]["co_code"] == "CO3"
 
     # Verify committed CO3 persisted in obe_course_outcomes
     cos = client.get(f"/api/v1/obe/courses/{COURSE_ID}/cos", headers=_coord_headers()).json()
     co3_db = next(c for c in cos if c["co_code"] == "CO3")
     assert co3_db["bloom_target_level"] == "L4_ANALYZE"
     assert co3_db["status"] == "APPROVED"
+
+
+def test_generate_returns_three_hidden_strategy_drafts_without_leaking_strategies(tmp_path):
+    client = _build_client(tmp_path)
+    gen = client.post(
+        f"/api/v1/obe/courses/{COURSE_ID}/co-setting/generate",
+        json={"guiding_prompt": "Create practical data structures outcomes."},
+        headers=_coord_headers(),
+    )
+    assert gen.status_code == 200
+    data = gen.json()
+    assert len(data["draft_options"]) == 3
+    for option in data["draft_options"]:
+        assert len(option["outcomes"]) == 1
+        assert option["outcomes"][0]["statement"].strip()
+        assert "quality_score" in option["outcomes"][0]
+    serialized = str(data).lower()
+    for hidden in ("minimal_repair", "assessment-ready", "assessment_ready", "elevated", "strategy"):
+        assert hidden not in serialized

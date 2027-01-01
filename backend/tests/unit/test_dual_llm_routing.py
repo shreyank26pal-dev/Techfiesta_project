@@ -171,23 +171,40 @@ def test_upload_detects_diagram_modality_and_offline_concise_refine(tmp_path):
     gen_data = gen.json()
     assert gen_data["model_routing"]["modality"] == "diagram_or_image"
 
-    # 4. Offline "make this CO concise" compresses long comma-free CO statements cleanly
-    before_lens = {
-        o["co_code"]: len(o["statement"])
-        for o in gen_data["draft_options"][0]["outcomes"]
-    }
-    refined = client.post(
+    # 4. Offline "make this CO concise" works on the single generated outcome
+    # and locked outcomes stay untouched.
+    longest_option = max(
+        gen_data["draft_options"],
+        key=lambda opt: len(opt["outcomes"][0]["statement"].split()),
+    )
+    before_words = longest_option["outcomes"][0]["statement"].split()
+    concise_refine = client.post(
         f"/api/v1/obe/co-setting/sessions/{gen_data['session_id']}/refine",
         json={
-            "selected_option_id": gen_data["draft_options"][0]["option_id"],
+            "selected_option_id": longest_option["option_id"],
             "nl_prompt": "make this CO concise",
-            "locked_co_codes": ["CO1"],
         },
         headers=FACULTY_HEADERS,
     )
-    assert refined.status_code == 200
-    ref_data = refined.json()
-    assert ref_data["model_routing"]["modality"] == "text"
-    after_outcomes = {o["co_code"]: o["statement"] for o in ref_data["draft_options"][0]["outcomes"]}
-    assert after_outcomes["CO1"] == gen_data["draft_options"][0]["outcomes"][0]["statement"]
-    assert len(after_outcomes["CO3"]) < before_lens["CO3"]
+    assert concise_refine.status_code == 200
+    concise_data = concise_refine.json()
+    assert concise_data["model_routing"]["modality"] == "text"
+    concise_option = concise_data["draft_options"][0]
+    after_outcome = concise_option["outcomes"][0]
+    if len(before_words) > 9:
+        assert len(after_outcome["statement"].split()) <= 8
+    else:
+        assert after_outcome["statement"] == longest_option["outcomes"][0]["statement"]
+
+    locked_refine = client.post(
+        f"/api/v1/obe/co-setting/sessions/{gen_data['session_id']}/refine",
+        json={
+            "selected_option_id": concise_option["option_id"],
+            "nl_prompt": "make this CO concise",
+            "locked_co_codes": [after_outcome["co_code"]],
+        },
+        headers=FACULTY_HEADERS,
+    )
+    assert locked_refine.status_code == 200
+    locked_data = locked_refine.json()
+    assert locked_data["draft_options"][0]["outcomes"][0]["statement"] == after_outcome["statement"]

@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     nvidia_api_key: str = ""
     decision_api_url: str = "https://integrate.api.nvidia.com/v1/systemone"
     decision_model: str = "nvidia/nemotron-3.5-decision-8b"
+    # Lite Nemotron chat model (4B) for CO drafting, with ultra-cheap fallback.
+    nvidia_chat_url: str = "https://integrate.api.nvidia.com/v1/chat/completions"
+    nvidia_chat_model: str = "nvidia/nemotron-3.5-bolt-e4b"
+    nvidia_chat_fallback_model: str = "poolside/laguna-xs-2.1"
+    nvidia_chat_timeout_s: float = 90.0
     decision_threshold: float = 0.5
     region_threshold: float = 0.5
     context_prompt: str = ""
