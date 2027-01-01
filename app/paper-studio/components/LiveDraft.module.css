@@ -104,3 +104,55 @@
   color: var(--color-on-surface-variant);
   padding: 2px 0;
 }
+
+.draftDiagramWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0 4px;
+  padding: 10px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-md);
+  background-color: #ffffff;
+}
+
+.draftDiagramImg {
+  max-width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+}
+
+.draftSolverNote {
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-on-success-container);
+  background-color: var(--color-success-container);
+  border: 1px solid var(--color-success);
+  border-radius: 9999px;
+  padding: 2px 10px;
+}
+
+.attachLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 14px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-outline-variant);
+  background-color: var(--color-surface-low);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.attachLabel:hover {
+  background-color: var(--color-surface-container);
+}
+
+.hiddenFile {
+  display: none;
+}

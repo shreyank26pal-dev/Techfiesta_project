@@ -19,7 +19,7 @@ interface CoverageReportProps {
   coverage: CoverageReportData;
   acceptedFlags: AcceptedFlag[];
   selectedCoId: string | null;
-  onSelectCo: (coId: string) => void;
+  onSelectCo: (coId: string | null) => void;
   onAcceptFlag: (flag: AcceptedFlag) => Promise<void>;
   onUnacceptFlag: (coId: string, flag: FlagKind) => Promise<void>;
 }
@@ -39,7 +39,7 @@ export default function CoverageReport({
 }: CoverageReportProps) {
   const [accepting, setAccepting] = useState<{ co_id: string; flag: FlagKind } | null>(null);
   const [reason, setReason] = useState("");
-  const [typing, setTyping] = useState(false); // "Other…" picked: show the text box
+  const [typing, setTyping] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +47,7 @@ export default function CoverageReport({
     acceptedFlags.some((f) => f.co_id === coId && f.flag === flag);
 
   const rows = [...coverage.cos].sort(flagsSort);
+  const hasSelection = selectedCoId !== null;
 
   const openAccept = (coId: string, flag: FlagKind) => {
     setAccepting({ co_id: coId, flag });
@@ -55,7 +56,10 @@ export default function CoverageReport({
     setError(null);
   };
 
-  // One tap on a preset saves straight away; "Other…" saves the typed text.
+  const toggleCo = (coId: string) => {
+    onSelectCo(selectedCoId === coId ? null : coId);
+  };
+
   const saveReason = async (code: string, text: string) => {
     if (!accepting || saving) return;
     if (!text.trim()) {
@@ -80,11 +84,25 @@ export default function CoverageReport({
   return (
     <section className={styles.wrap} aria-label="Coverage report">
       <div className={styles.headRow}>
-        <h2 className="type-title-lg">Coverage</h2>
+        <div className={styles.headTitleGroup}>
+          <h2 className="type-title-lg">Coverage</h2>
+          {hasSelection && (
+            <button
+              type="button"
+              className={styles.showAllBtn}
+              onClick={() => onSelectCo(null)}
+            >
+              ← Show all COs ({rows.length})
+            </button>
+          )}
+        </div>
         <span className={`tabular-nums ${styles.printed}`}>
-          Printed marks {coverage.printed_marks}. Select a CO to get questions for it.
+          {hasSelection
+            ? `Focused on ${selectedCoId} · Accept or reject a question below to expand all COs.`
+            : `Printed marks ${coverage.printed_marks}. Click any highlighted CO button to generate questions.`}
         </span>
       </div>
+
       <div className={styles.tableCard}>
         <table className={styles.table}>
           <thead className="aurora-top">
@@ -104,156 +122,198 @@ export default function CoverageReport({
             {rows.map((row) => {
               const outcome = course.outcomes.find((co) => co.co_id === row.co_id);
               const selected = selectedCoId === row.co_id;
+              const collapsed = hasSelection && !selected;
+
               return (
                 <tr
                   key={row.co_id}
-                  className={
-                    selected
-                      ? `${styles.rowSelectable} ${styles.rowSelected}`
-                      : styles.rowSelectable
-                  }
-                  onClick={() => onSelectCo(row.co_id)}
+                  className={[
+                    styles.rowSelectable,
+                    selected ? styles.rowSelected : "",
+                    collapsed ? styles.rowCollapsed : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onClick={() => {
+                    if (!collapsed) toggleCo(row.co_id);
+                  }}
                   aria-selected={selected}
+                  aria-hidden={collapsed || undefined}
                 >
                   <td>
-                    <button
-                      type="button"
-                      className={styles.coButton}
-                      onClick={() => onSelectCo(row.co_id)}
-                    >
-                      {row.co_id}
-                      <span className={styles.coStatement}>{outcome?.statement}</span>
-                    </button>
-                  </td>
-                  <td>{row.question_ids.length > 0 ? row.question_ids.join(", ") : "none"}</td>
-                  <td className="tabular-nums">{row.marks}</td>
-                  <td className="tabular-nums">{Math.round(row.share * 100)}%</td>
-                  <td>{row.blooms_levels.map((l) => BLOOMS_NAMES[l]).join(", ") || "—"}</td>
-                  <td className="tabular-nums">{row.lowest_marks}</td>
-                  <td onClick={(e) => e.stopPropagation()}>
-                    {row.flags.length === 0 && <span className={styles.flagMild}>None</span>}
-                    {row.flags.map((flag) => {
-                      const severe = SEVERE_FLAGS.includes(flag.flag);
-                      const accepted = isAccepted(row.co_id, flag.flag);
-                      return (
-                        <p key={flag.flag} className={styles.flagLine}>
-                          <span className={severe && !accepted ? styles.flagSevere : styles.flagMild}>
-                            {FLAG_LABELS[flag.flag]}
-                          </span>
-                          {flag.flag === "skippable" && flag.example_questions && (
-                            <span className={styles.example}>
-                              {" "}
-                              — picking {flag.example_questions.join(" and ")} skips {row.co_id}
-                            </span>
-                          )}
-                          {accepted ? (
-                            <span className={styles.acceptedNote}>
-                              {" "}
-                              · accepted:{" "}
-                              {acceptedFlags.find(
-                                (f) => f.co_id === row.co_id && f.flag === flag.flag,
-                              )?.reason || "no reason given"}{" "}
-                              <Button
-                                variant="tertiary"
-                                className={styles.smallAction}
-                                onClick={() => onUnacceptFlag(row.co_id, flag.flag)}
-                              >
-                                Undo
-                              </Button>
-                            </span>
-                          ) : (
-                            <>
-                              {" "}
-                              <Button
-                                variant="secondary"
-                                className={`${styles.smallAction} ${styles.acceptBtn}`}
-                                onClick={() => openAccept(row.co_id, flag.flag)}
-                              >
-                                Accept
-                              </Button>
-                            </>
-                          )}
-                        </p>
-                      );
-                    })}
-                    {accepting?.co_id === row.co_id && (
-                      <div
-                        className={styles.acceptForm}
-                        role="group"
-                        aria-label={`Reason to accept ${FLAG_LABELS[accepting.flag]}`}
-                        ref={(el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" })}
+                    <div className={styles.cellCollapse}>
+                      <button
+                        type="button"
+                        className={
+                          selected
+                            ? `${styles.coButton} ${styles.coButtonActive}`
+                            : styles.coButton
+                        }
+                        tabIndex={collapsed ? -1 : 0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleCo(row.co_id);
+                        }}
                       >
-                        <span className={styles.acceptTitle}>
-                          Why accept {FLAG_LABELS[accepting.flag]}?
+                        <span className={styles.coPillRow}>
+                          <span className={styles.coBadge}>{row.co_id}</span>
+                          <span className={styles.coHint}>
+                            {selected ? "Selected · Click to collapse" : "Select CO →"}
+                          </span>
                         </span>
-                        <div className={styles.reasonChips}>
-                          {FLAG_REASONS[accepting.flag].map((code) => (
-                            <button
-                              key={code}
-                              type="button"
-                              className={styles.reasonChip}
-                              disabled={saving}
-                              onClick={() => saveReason(code, REASON_LABELS[code])}
+                        <span className={styles.coStatement}>{outcome?.statement}</span>
+                      </button>
+                    </div>
+                  </td>
+                  <td>
+                    <div className={styles.cellCollapse}>
+                      {row.question_ids.length > 0 ? row.question_ids.join(", ") : "none"}
+                    </div>
+                  </td>
+                  <td className="tabular-nums">
+                    <div className={styles.cellCollapse}>{row.marks}</div>
+                  </td>
+                  <td className="tabular-nums">
+                    <div className={styles.cellCollapse}>{Math.round(row.share * 100)}%</div>
+                  </td>
+                  <td>
+                    <div className={styles.cellCollapse}>
+                      {row.blooms_levels.map((l) => BLOOMS_NAMES[l]).join(", ") || "—"}
+                    </div>
+                  </td>
+                  <td className="tabular-nums">
+                    <div className={styles.cellCollapse}>{row.lowest_marks}</div>
+                  </td>
+                  <td onClick={(e) => e.stopPropagation()}>
+                    <div className={styles.cellCollapse}>
+                      {row.flags.length === 0 && <span className={styles.flagMild}>None</span>}
+                      {row.flags.map((flag) => {
+                        const severe = SEVERE_FLAGS.includes(flag.flag);
+                        const accepted = isAccepted(row.co_id, flag.flag);
+                        return (
+                          <p key={flag.flag} className={styles.flagLine}>
+                            <span
+                              className={severe && !accepted ? styles.flagSevere : styles.flagMild}
                             >
-                              {REASON_LABELS[code]}
+                              {FLAG_LABELS[flag.flag]}
+                            </span>
+                            {flag.flag === "skippable" && flag.example_questions && (
+                              <span className={styles.example}>
+                                {" "}
+                                — picking {flag.example_questions.join(" and ")} skips {row.co_id}
+                              </span>
+                            )}
+                            {accepted ? (
+                              <span className={styles.acceptedNote}>
+                                {" "}
+                                · accepted:{" "}
+                                {acceptedFlags.find(
+                                  (f) => f.co_id === row.co_id && f.flag === flag.flag,
+                                )?.reason || "no reason given"}{" "}
+                                <Button
+                                  variant="tertiary"
+                                  className={styles.smallAction}
+                                  onClick={() => onUnacceptFlag(row.co_id, flag.flag)}
+                                >
+                                  Undo
+                                </Button>
+                              </span>
+                            ) : (
+                              <>
+                                {" "}
+                                <Button
+                                  variant="secondary"
+                                  className={`${styles.smallAction} ${styles.acceptBtn}`}
+                                  onClick={() => openAccept(row.co_id, flag.flag)}
+                                >
+                                  Accept
+                                </Button>
+                              </>
+                            )}
+                          </p>
+                        );
+                      })}
+                      {accepting?.co_id === row.co_id && (
+                        <div
+                          className={styles.acceptForm}
+                          role="group"
+                          aria-label={`Reason to accept ${FLAG_LABELS[accepting.flag]}`}
+                          ref={(el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" })}
+                        >
+                          <span className={styles.acceptTitle}>
+                            Why accept {FLAG_LABELS[accepting.flag]}?
+                          </span>
+                          <div className={styles.reasonChips}>
+                            {FLAG_REASONS[accepting.flag].map((code) => (
+                              <button
+                                key={code}
+                                type="button"
+                                className={styles.reasonChip}
+                                disabled={saving}
+                                onClick={() => saveReason(code, REASON_LABELS[code])}
+                              >
+                                {REASON_LABELS[code]}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              className={
+                                typing
+                                  ? `${styles.reasonChip} ${styles.reasonChipOn}`
+                                  : styles.reasonChip
+                              }
+                              aria-pressed={typing}
+                              disabled={saving}
+                              onClick={() => {
+                                setTyping(true);
+                                setError(null);
+                              }}
+                            >
+                              Other…
                             </button>
-                          ))}
-                          <button
-                            type="button"
-                            className={
-                              typing ? `${styles.reasonChip} ${styles.reasonChipOn}` : styles.reasonChip
-                            }
-                            aria-pressed={typing}
-                            disabled={saving}
+                          </div>
+                          {typing && (
+                            <div className={styles.otherRow}>
+                              <TextField
+                                className={styles.acceptField}
+                                label="Your reason"
+                                autoFocus
+                                value={reason}
+                                onChange={(e) => {
+                                  setReason(e.target.value);
+                                  setError(null);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") saveReason(OTHER_REASON, reason);
+                                }}
+                                placeholder="Covered in the mini project"
+                              />
+                              <Button
+                                className={styles.smallAction}
+                                disabled={saving}
+                                onClick={() => saveReason(OTHER_REASON, reason)}
+                              >
+                                Save
+                              </Button>
+                            </div>
+                          )}
+                          <Button
+                            variant="tertiary"
+                            className={styles.smallAction}
                             onClick={() => {
-                              setTyping(true);
+                              setAccepting(null);
+                              setTyping(false);
                               setError(null);
                             }}
                           >
-                            Other…
-                          </button>
+                            Cancel
+                          </Button>
                         </div>
-                        {typing && (
-                          <div className={styles.otherRow}>
-                            <TextField
-                              className={styles.acceptField}
-                              label="Your reason"
-                              autoFocus
-                              value={reason}
-                              onChange={(e) => {
-                                setReason(e.target.value);
-                                setError(null);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") saveReason(OTHER_REASON, reason);
-                              }}
-                              placeholder="Covered in the mini project"
-                            />
-                            <Button
-                              className={styles.smallAction}
-                              disabled={saving}
-                              onClick={() => saveReason(OTHER_REASON, reason)}
-                            >
-                              Save
-                            </Button>
-                          </div>
-                        )}
-                        <Button
-                          variant="tertiary"
-                          className={styles.smallAction}
-                          onClick={() => {
-                            setAccepting(null);
-                            setTyping(false);
-                            setError(null);
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                    )}
-                    {accepting?.co_id === row.co_id && error && (
-                      <ErrorNote message={error} className={styles.acceptError} />
-                    )}
+                      )}
+                      {accepting?.co_id === row.co_id && error && (
+                        <ErrorNote message={error} className={styles.acceptError} />
+                      )}
+                    </div>
                   </td>
                 </tr>
               );

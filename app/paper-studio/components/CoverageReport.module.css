@@ -6,10 +6,41 @@
 
 .headRow {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--gutter-md);
   flex-wrap: wrap;
+}
+
+.headTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.showAllBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 13px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-outline);
+  background-color: var(--color-surface-lowest);
+  color: var(--color-on-surface);
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-state),
+    color var(--motion-state),
+    transform var(--motion-state);
+}
+
+.showAllBtn:hover {
+  background-color: var(--color-on-surface);
+  color: var(--color-surface-lowest);
 }
 
 .printed {
@@ -36,7 +67,7 @@
   font-weight: 500;
   text-align: left;
   color: var(--color-on-surface-variant);
-  padding: 12px 10px; /* 7 columns: 16px sides made the table wider than its card */
+  padding: 12px 10px;
   border-bottom: 1px solid var(--color-outline-variant);
 }
 
@@ -48,28 +79,129 @@
   padding: 14px 10px;
   border-bottom: 1px solid var(--color-outline-variant);
   vertical-align: top;
+  transition:
+    padding 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms ease;
 }
 
 .table tr:last-child td {
   border-bottom: none;
 }
 
+/* Smooth animated collapse for non-selected CO rows */
+.cellCollapse {
+  max-height: 480px;
+  opacity: 1;
+  overflow: hidden;
+  transform-origin: top center;
+  transition:
+    max-height 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 250ms ease,
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rowCollapsed {
+  pointer-events: none;
+}
+
+.rowCollapsed td {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-bottom-width: 0 !important;
+}
+
+.rowCollapsed .cellCollapse {
+  max-height: 0;
+  opacity: 0;
+  transform: scaleY(0.92);
+}
+
+/* Tactile highlighted CO button so faculty immediately know to click it */
 .coButton {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   width: 100%;
   text-align: left;
-  background: transparent;
-  border: none;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1.5px solid #cbd5e1;
+  border-radius: 12px;
   cursor: pointer;
   font: inherit;
   color: inherit;
-  padding: 0;
+  padding: 10px 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.coButton:hover {
+  border-color: var(--color-tertiary);
+  background: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%);
+  box-shadow: 0 4px 10px rgba(3, 105, 161, 0.14);
+  transform: translateY(-1px);
 }
 
 .coButton:focus-visible {
   outline: 2px solid var(--color-tertiary);
   outline-offset: 2px;
-  border-radius: 6px;
+}
+
+.coPillRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.coBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 10px;
+  border-radius: 9999px;
+  background-color: var(--color-tertiary-container);
+  color: var(--color-on-tertiary-container);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
+}
+
+.coButton:hover .coBadge {
+  background-color: var(--color-tertiary);
+  color: var(--color-on-tertiary);
+}
+
+.coHint {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-tertiary);
+  white-space: nowrap;
+}
+
+.coButtonActive,
+.coButtonActive:hover {
+  border-color: var(--color-tertiary);
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 65%, #ede9fe 100%);
+  box-shadow: 0 6px 16px rgba(3, 105, 161, 0.18);
+  transform: none;
+}
+
+.coButtonActive .coBadge,
+.coButtonActive:hover .coBadge {
+  background-color: var(--color-on-surface);
+  color: var(--color-surface-lowest);
+}
+
+.coButtonActive .coHint {
+  color: var(--color-on-tertiary-container);
 }
 
 .rowSelectable {
@@ -81,23 +213,17 @@
   background-color: var(--color-surface-low);
 }
 
-/* The CO picked for generating questions: tinted row, accent bar, CO id in accent color. */
 .rowSelected,
 .rowSelected:hover {
-  background-color: var(--color-primary-tint);
+  background-color: rgba(224, 242, 254, 0.35);
+}
+
+.rowSelected td {
+  border-bottom: none !important;
 }
 
 .rowSelected td:first-child {
-  box-shadow: inset 3px 0 0 var(--color-primary);
-}
-
-.rowSelected .coButton {
-  font-weight: 600;
-  color: var(--color-primary);
-}
-
-.rowSelected .coStatement {
-  font-weight: 400;
+  box-shadow: inset 4px 0 0 var(--color-tertiary);
 }
 
 .coStatement {
@@ -105,11 +231,16 @@
   color: var(--color-on-surface-variant);
   font-size: 13px;
   line-height: 18px;
-  margin-top: 2px;
+}
+
+.coButtonActive .coStatement {
+  color: var(--color-on-surface);
+  font-weight: 500;
 }
 
 .flagSevere {
   color: var(--color-error);
+  font-weight: 600;
 }
 
 .flagMild {
@@ -136,13 +267,14 @@
   margin-top: 8px;
   width: 100%;
   min-width: 0;
-  max-width: 200px; /* fits the Flags column, so the table does not scroll sideways */
+  max-width: 220px;
 }
+
 .acceptTitle {
   font-size: 13px;
   font-weight: 600;
 }
-/* One-tap reasons, like the reason list when cancelling a ride. */
+
 .reasonChips {
   display: flex;
   flex-direction: column;
@@ -150,10 +282,11 @@
   gap: 6px;
   width: 100%;
 }
-/* Flags hold buttons and the reason list: keep them readable. */
+
 .flagsCol {
   min-width: 160px;
 }
+
 .reasonChip {
   font-family: var(--font-body);
   font-size: 13px;
@@ -162,26 +295,31 @@
   color: var(--color-on-surface);
   background-color: var(--color-surface-lowest);
   border: 1px solid var(--color-outline-variant);
-  border-radius: var(--radius-md); /* labels wrap to two lines here */
+  border-radius: var(--radius-md);
   padding: 6px 12px;
   cursor: pointer;
   transition: border-color var(--motion-state), background-color var(--motion-state);
 }
+
 .reasonChip:hover {
   background-color: var(--color-surface-low);
   border-color: var(--color-outline);
 }
+
 .reasonChip:focus-visible {
   outline: 2px solid var(--color-tertiary);
   outline-offset: 1px;
 }
+
 .reasonChip:disabled {
   cursor: progress;
   opacity: 0.6;
 }
+
 .reasonChipOn {
   border-color: var(--color-tertiary);
 }
+
 .otherRow {
   display: flex;
   align-items: flex-end;
@@ -213,7 +351,6 @@
   font-size: 13px;
 }
 
-/* Accept stands out on hover: white pill flips to solid dark. */
 .flagLine .acceptBtn:hover {
   background-color: var(--color-on-surface);
   border-color: var(--color-on-surface);
@@ -229,5 +366,13 @@
     flex-wrap: wrap;
     width: auto;
     min-width: 240px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cellCollapse,
+  .table td,
+  .coButton {
+    transition: none;
   }
 }

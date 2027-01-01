@@ -71,6 +71,7 @@ export default function SetupForm({ course, paper, busy, onSave }: SetupFormProp
     paper.sections.map((s) => toRow(s, paper.questions)),
   );
   const [error, setError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
 
   const totalOf = (row: SectionRow) => {
     const parts = parseParts(row.partsText);
@@ -109,7 +110,10 @@ export default function SetupForm({ course, paper, busy, onSave }: SetupFormProp
       })),
     };
     try {
+      setSavedNotice(false);
       await onSave(input);
+      setSavedNotice(true);
+      window.setTimeout(() => setSavedNotice(false), 3500);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The setup could not be saved.");
     }
@@ -242,6 +246,15 @@ export default function SetupForm({ course, paper, busy, onSave }: SetupFormProp
       </div>
 
       {error && <ErrorNote message={error} />}
+
+      {savedNotice && (
+        <div className={styles.savedBanner} role="status" aria-live="polite">
+          <span className={styles.savedIcon} aria-hidden="true">
+            ✓
+          </span>
+          <span>Paper setup saved successfully!</span>
+        </div>
+      )}
 
       <div className={styles.actions}>
         <Button onClick={handleSave} disabled={busy}>

@@ -3,12 +3,14 @@ question, and a short coverage table at the end for NBA records."""
 
 from __future__ import annotations
 
+import base64
 import io
+import re
 from typing import Any
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.shared import Pt
+from docx.shared import Inches, Pt
 
 BLOOM = {1: "L1", 2: "L2", 3: "L3", 4: "L4", 5: "L5", 6: "L6"}
 
@@ -42,6 +44,17 @@ def build_docx(course: dict[str, Any], paper: dict[str, Any], coverage: dict[str
         row = table.add_row().cells
         row[0].text = label
         row[1].text = q.get("text") or "(empty)"
+        img_url = q.get("image_data_url")
+        if img_url:
+            m = re.match(r"^data:image/[^;]+;base64,(.+)$", img_url.strip(), flags=re.DOTALL)
+            if m:
+                try:
+                    raw_img = base64.b64decode(m.group(1))
+                    img_para = row[1].add_paragraph()
+                    img_para.paragraph_format.space_before = Pt(4)
+                    img_para.add_run().add_picture(io.BytesIO(raw_img), width=Inches(3.2))
+                except Exception:
+                    pass
         row[2].text = str(q.get("marks", ""))
         row[3].text = q.get("co_id") or ""
         row[4].text = BLOOM.get(q.get("blooms_level") or 0, "")

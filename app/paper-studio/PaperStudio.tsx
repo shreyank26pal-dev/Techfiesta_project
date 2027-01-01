@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import Badge from "../components/Badge";
 import Button from "../components/Button";
@@ -42,6 +42,68 @@ export default function PaperStudio() {
   const [selectedCoId, setSelectedCoId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // FLIP animation refs for gliding the Question Generation card between
+  // the right rail (overview) and full-width landscape below the selected CO.
+  const optionsWrapRef = useRef<HTMLDivElement | null>(null);
+  const prevOptionsRectRef = useRef<DOMRect | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showGreenToast = useCallback((msg: string, durationMs = 3600) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToastMessage(msg);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, durationMs);
+  }, []);
+
+  const selectCoWithFlip = useCallback((nextCoId: string | null) => {
+    if (optionsWrapRef.current) {
+      prevOptionsRectRef.current = optionsWrapRef.current.getBoundingClientRect();
+    }
+    setSelectedCoId(nextCoId);
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = optionsWrapRef.current;
+    const prev = prevOptionsRectRef.current;
+    prevOptionsRectRef.current = null;
+    if (!el || !prev) return;
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    const next = el.getBoundingClientRect();
+    if (next.width <= 0 || prev.width <= 0) return;
+    const dx = prev.left - next.left;
+    const dy = prev.top - next.top;
+    const sx = prev.width / next.width;
+    if (Math.abs(dx) < 3 && Math.abs(dy) < 3 && Math.abs(1 - sx) < 0.02) return;
+
+    try {
+      el.animate(
+        [
+          {
+            transformOrigin: "top left",
+            transform: `translate(${dx}px, ${dy}px) scaleX(${sx})`,
+            opacity: 0.86,
+          },
+          {
+            transformOrigin: "top left",
+            transform: "translate(0px, 0px) scaleX(1)",
+            opacity: 1,
+          },
+        ],
+        {
+          duration: 440,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        },
+      );
+    } catch {
+      // ignore if Web Animations API unavailable
+    }
+  }, [selectedCoId]);
 
   const load = useCallback(async () => {
     try {
@@ -61,8 +123,6 @@ export default function PaperStudio() {
   }, []);
 
   useEffect(() => {
-    // Initial data load; every setState in load() happens after an await,
-    // so nothing is set synchronously during the effect.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
@@ -77,6 +137,9 @@ export default function PaperStudio() {
     try {
       const saved = await api.setupPaper(input);
       await refresh(saved);
+      showGreenToast("Paper setup saved successfully!");
+      // Brief pause so the faculty sees the green saved confirmation before advancing
+      await new Promise((resolve) => window.setTimeout(resolve, 850));
       setStep("tags");
     } finally {
       setBusy(false);
@@ -127,11 +190,13 @@ export default function PaperStudio() {
       blooms_level: option.blooms_level,
       source: option.source,
       card: option.card,
+      image_data_url: option.image_data_url ?? null,
+      solver_summary: option.solver_summary ?? null,
     });
     await refresh(saved);
   };
 
-  // Right-hand side of Build paper: question options, or the question assistant.
+  // Right-hand side / docked panel of Build paper: question options, or the question assistant.
   const [sidePanel, setSidePanel] = useState<"options" | "assistant">("options");
   const [assistQid, setAssistQid] = useState<string | null>(null);
 
@@ -191,8 +256,19 @@ export default function PaperStudio() {
     );
   }
 
+  const coFocused = selectedCoId !== null;
+
   return (
     <div className={`${styles.page} page-canvas-bg`}>
+      {toastMessage && (
+        <div className={styles.greenToast} role="status" aria-live="polite">
+          <span className={styles.greenToastCheck} aria-hidden="true">
+            ✓
+          </span>
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
       <header className={styles.header}>
         <div className={styles.headerLeft}>
           <h1 className="type-headline-md">Question factory</h1>
@@ -213,9 +289,6 @@ export default function PaperStudio() {
         />
       </div>
 
-      {/* All four steps stay mounted and only the active one is shown, so
-          switching tabs never throws away a running generation, uploaded
-          suggestions or unsaved setup edits. */}
       <div style={shown("setup")}>
         <SetupForm course={course} paper={paper} busy={busy} onSave={handleSetup} />
       </div>
@@ -230,71 +303,94 @@ export default function PaperStudio() {
         />
       </div>
 
-      <div className={styles.buildGrid} style={shown("build")}>
-        <div className={styles.buildLeft}>
+      <div
+        className={coFocused ? `${styles.buildGrid} ${styles.buildGridFocused}` : styles.buildGrid}
+        style={shown("build")}
+      >
+        <div className={styles.coverageArea}>
           <Card variant="aurora-bottom">
             <CoverageReport
               course={course}
               coverage={coverage}
               acceptedFlags={paper.accepted_flags}
               selectedCoId={selectedCoId}
-              onSelectCo={setSelectedCoId}
+              onSelectCo={(coId) => {
+                if (coId) setSidePanel("options");
+                selectCoWithFlip(coId);
+              }}
               onAcceptFlag={handleAcceptFlag}
               onUnacceptFlag={handleUnacceptFlag}
             />
           </Card>
-          <Card>
-            <LiveDraft
+        </div>
+
+        <div ref={optionsWrapRef} className={styles.optionsArea}>
+          <Card className={coFocused ? styles.optionsCardFocused : styles.optionsCard}>
+            <div className={styles.sideSwitchWrap}>
+              <div className={styles.sideSwitch} role="tablist" aria-label="Side panel">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sidePanel === "options"}
+                  className={sidePanel === "options" ? styles.sideTabOn : styles.sideTab}
+                  onClick={() => setSidePanel("options")}
+                >
+                  Question options
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sidePanel === "assistant"}
+                  className={sidePanel === "assistant" ? styles.sideTabOn : styles.sideTab}
+                  onClick={() => setSidePanel("assistant")}
+                >
+                  Assistant
+                </button>
+              </div>
+              {coFocused && (
+                <button
+                  type="button"
+                  className={styles.dockBackBtn}
+                  onClick={() => selectCoWithFlip(null)}
+                >
+                  Collapse back to side →
+                </button>
+              )}
+            </div>
+
+            <div style={sidePanel === "options" ? undefined : { display: "none" }}>
+              <OptionsPanel
                 course={course}
                 paper={paper}
-                onUpdate={handleUpdateQuestion}
-                onRefine={openAssistant}
+                selectedCoId={selectedCoId}
+                landscape={coFocused}
+                onAdd={handleAddOption}
+                onReturnToOverview={() => selectCoWithFlip(null)}
               />
+            </div>
+            <div style={sidePanel === "assistant" ? undefined : { display: "none" }}>
+              <AssistantPanel
+                key={assistQid ?? "none"}
+                course={course}
+                paper={paper}
+                qid={assistQid}
+                onPickQuestion={setAssistQid}
+                onUse={handleUseAssist}
+              />
+            </div>
           </Card>
         </div>
-        <Card className={styles.optionsCard}>
-          <div className={styles.sideSwitch} role="tablist" aria-label="Side panel">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sidePanel === "options"}
-              className={sidePanel === "options" ? styles.sideTabOn : styles.sideTab}
-              onClick={() => setSidePanel("options")}
-            >
-              Question options
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sidePanel === "assistant"}
-              className={sidePanel === "assistant" ? styles.sideTabOn : styles.sideTab}
-              onClick={() => setSidePanel("assistant")}
-            >
-              Assistant
-            </button>
-          </div>
-          {/* Both stay mounted so a running generation or chat survives switching. */}
-          <div style={sidePanel === "options" ? undefined : { display: "none" }}>
-            {/* key: picking another CO resets the panel, so stale options never linger. */}
-            <OptionsPanel
-              key={selectedCoId ?? "none"}
+
+        <div className={styles.draftArea}>
+          <Card>
+            <LiveDraft
               course={course}
               paper={paper}
-              selectedCoId={selectedCoId}
-              onAdd={handleAddOption}
+              onUpdate={handleUpdateQuestion}
+              onRefine={openAssistant}
             />
-          </div>
-          <div style={sidePanel === "assistant" ? undefined : { display: "none" }}>
-            <AssistantPanel
-              key={assistQid ?? "none"}
-              course={course}
-              paper={paper}
-              qid={assistQid}
-              onPickQuestion={setAssistQid}
-              onUse={handleUseAssist}
-            />
-          </div>
-        </Card>
+          </Card>
+        </div>
       </div>
 
       <div style={shown("export")}>

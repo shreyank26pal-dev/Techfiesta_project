@@ -51,6 +51,7 @@ interface EditState {
   marks: number;
   co_id: string;
   blooms_level: number;
+  image_data_url: string | null;
 }
 
 export default function LiveDraft({ course, paper, onUpdate, onRefine }: LiveDraftProps) {
@@ -64,6 +65,7 @@ export default function LiveDraft({ course, paper, onUpdate, onRefine }: LiveDra
       marks: q.marks,
       co_id: q.co_id ?? course.outcomes[0].co_id,
       blooms_level: q.blooms_level ?? 1,
+      image_data_url: q.image_data_url ?? null,
     });
   };
 
@@ -74,6 +76,7 @@ export default function LiveDraft({ course, paper, onUpdate, onRefine }: LiveDra
       marks: edit.marks,
       co_id: edit.co_id,
       blooms_level: edit.blooms_level,
+      image_data_url: edit.image_data_url,
     });
     setEdit(null);
   };
@@ -152,6 +155,36 @@ export default function LiveDraft({ course, paper, onUpdate, onRefine }: LiveDra
                       <Button className={styles.smallAction} onClick={saveEdit}>
                         Save
                       </Button>
+                      <label className={styles.attachLabel}>
+                        <span>{edit.image_data_url ? "Replace diagram" : "Attach diagram"}</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className={styles.hiddenFile}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            const r = new FileReader();
+                            r.onload = () => {
+                              if (typeof r.result === "string") {
+                                setEdit((prev) =>
+                                  prev ? { ...prev, image_data_url: r.result as string } : prev,
+                                );
+                              }
+                            };
+                            r.readAsDataURL(f);
+                          }}
+                        />
+                      </label>
+                      {edit.image_data_url && (
+                        <Button
+                          variant="tertiary"
+                          className={styles.smallAction}
+                          onClick={() => setEdit({ ...edit, image_data_url: null })}
+                        >
+                          Remove diagram
+                        </Button>
+                      )}
                       <Button
                         variant="tertiary"
                         className={styles.smallAction}
@@ -173,6 +206,21 @@ export default function LiveDraft({ course, paper, onUpdate, onRefine }: LiveDra
                       ) : (
                         <>
                           <p className="type-body-md">{q.text}</p>
+                          {q.image_data_url && (
+                            <div className={styles.draftDiagramWrap}>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={q.image_data_url}
+                                alt={`Diagram for ${label}`}
+                                className={styles.draftDiagramImg}
+                              />
+                              {q.solver_summary && (
+                                <span className={styles.draftSolverNote}>
+                                  ✓ {q.solver_summary}
+                                </span>
+                              )}
+                            </div>
+                          )}
                           <p className={styles.slotMeta}>
                             {q.co_id} · L{q.blooms_level}{" "}
                             {q.blooms_level ? BLOOMS_NAMES[q.blooms_level] : ""} · {q.marks} marks

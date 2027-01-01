@@ -171,3 +171,26 @@ export function assistQuestion(input: {
     body: JSON.stringify({ paper_id: PAPER_ID, ...input }),
   });
 }
+
+export function requestDiagramQuestion(input: {
+  coId: string;
+  marks: number;
+  bloomsLevel?: number;
+  mode: "describe" | "upload";
+  description: string;
+  uploadedImageDataUrl?: string | null;
+}): Promise<QuestionOption> {
+  if (USE_MOCK) return mock.requestDiagramQuestion(input);
+  return http<QuestionOption>(`/factory/diagram-question`, {
+    method: "POST",
+    body: JSON.stringify({
+      paper_id: PAPER_ID,
+      co_id: input.coId,
+      marks: input.marks,
+      blooms_level: input.bloomsLevel ?? null,
+      mode: input.mode,
+      description: input.description,
+      uploaded_image_data_url: input.uploadedImageDataUrl ?? null,
+    }),
+  });
+}

@@ -10,6 +10,10 @@ google-genai>=1.0      # Gemini fallback only
 sentence-transformers>=3.0
 transformers>=4.44
 torch>=2.2
+sympy>=1.13
+matplotlib>=3.8
+networkx>=3.3
+Pillow>=10.0
 
 # tests
 pytest>=8

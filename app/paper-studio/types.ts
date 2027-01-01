@@ -91,6 +91,8 @@ export interface Question {
   tags_confirmed: boolean;
   source: QuestionSource | null;
   card: JustificationCard | null;
+  image_data_url?: string | null;
+  solver_summary?: string | null;
 }
 
 export interface AcceptedFlag {
@@ -156,6 +158,8 @@ export interface QuestionOption {
   /** null while the card is still being written. */
   card: JustificationCard | null;
   warnings: string[];
+  image_data_url?: string | null;
+  solver_summary?: string | null;
 }
 
 export interface SuggestedQuestion {

@@ -327,6 +327,8 @@ export interface QuestionPatch {
   blooms_level?: number;
   source?: Question["source"];
   card?: JustificationCard | null;
+  image_data_url?: string | null;
+  solver_summary?: string | null;
 }
 
 /** Mock of PUT /papers/{id}/questions for one slot (add, edit or remove). */
@@ -435,4 +437,49 @@ export async function assistQuestion(text: string, instruction: string): Promise
     out = `${out.replace(/[.]$/, "")} (revised).`;
   }
   return { text: out, suggested_blooms: 3, warnings: [], written_by: "qwen" };
+}
+
+/** Mock of POST /factory/diagram-question so visual preview also works in mock mode. */
+export async function requestDiagramQuestion(input: {
+  coId: string;
+  marks: number;
+  bloomsLevel?: number;
+  mode: "describe" | "upload";
+  description: string;
+  uploadedImageDataUrl?: string | null;
+}): Promise<QuestionOption> {
+  await sleep(750);
+  optionSeq += 1;
+  const id = `opt_diag_${optionSeq}`;
+  const co = state.course.outcomes.find((o) => o.co_id === input.coId);
+  const level = input.bloomsLevel ?? co?.blooms_level ?? 3;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="170" viewBox="0 0 520 170"><rect width="520" height="170" fill="#ffffff"/><line x1="60" y1="95" x2="460" y2="95" stroke="#111827" stroke-width="5"/><polygon points="60,98 46,126 74,126" fill="#e5e7eb" stroke="#111827" stroke-width="2"/><polygon points="460,98 446,122 474,122" fill="#f3f4f6" stroke="#111827" stroke-width="2"/><circle cx="452" cy="127" r="4" fill="#fff" stroke="#111827"/><circle cx="468" cy="127" r="4" fill="#fff" stroke="#111827"/><line x1="193" y1="28" x2="193" y2="90" stroke="#b91c1c" stroke-width="3"/><polygon points="193,93 187,81 199,81" fill="#b91c1c"/><text x="193" y="22" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="#991b1b">P = 24 kN</text><text x="60" y="145" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold">A</text><text x="460" y="145" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold">B</text><text x="126" y="116" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#374151">2 m</text><text x="326" y="116" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#374151">4 m</text></svg>`;
+  const fallbackImg = `data:image/svg+xml;base64,${typeof btoa !== "undefined" ? btoa(svg) : ""}`;
+  const img =
+    input.mode === "upload" && input.uploadedImageDataUrl
+      ? input.uploadedImageDataUrl
+      : fallbackImg;
+  const card: JustificationCard = {
+    reason: `Tests ${input.coId} using a verified schematic and solvable engineering parameters.`,
+    marking_scheme: [
+      { point: "Governing equations from diagram geometry", marks: Math.floor(input.marks / 2) },
+      { point: "Exact numerical calculation with units", marks: input.marks - Math.floor(input.marks / 2) },
+    ],
+    model_answer: "Verified solvable (SymPy): R_Ay = 16 kN, R_B = 8 kN.",
+  };
+  pendingCards.set(id, card);
+  return {
+    option_id: id,
+    source: "new",
+    bank_question_id: null,
+    text: `Refer to the figure (${input.description.trim()}). Determine the required unknown quantities showing all intermediate steps.`,
+    marks: input.marks,
+    co_id: input.coId,
+    blooms_level: level,
+    written_by: "qwen",
+    card,
+    warnings: [],
+    image_data_url: img,
+    solver_summary: "Verified solvable (SymPy): R_Ay = 16 kN, R_B = 8 kN",
+  };
 }

@@ -49,7 +49,8 @@ def empty_paper(paper_id: str, course: dict[str, Any]) -> dict[str, Any]:
 
 def blank(marks: int) -> dict[str, Any]:
     return {"text": None, "marks": marks, "co_id": None, "blooms_level": None,
-            "tags_confirmed": False, "source": None, "card": None}
+            "tags_confirmed": False, "source": None, "card": None,
+            "image_data_url": None, "solver_summary": None}
 
 
 async def get_approved_course(course_version_id: str) -> dict[str, Any]:

@@ -54,6 +54,8 @@ class Question(_Model):
     tags_confirmed: bool = False
     source: Optional[QuestionSource] = None
     card: Optional[JustificationCard] = None
+    image_data_url: Optional[str] = None
+    solver_summary: Optional[str] = None
 
 
 class CoTested(_Model):
@@ -159,6 +161,8 @@ class QuestionPatch(_Model):
     blooms_level: Optional[int] = Field(default=None, ge=1, le=6)
     source: Optional[QuestionSource] = None
     card: Optional[JustificationCard] = None
+    image_data_url: Optional[str] = None
+    solver_summary: Optional[str] = None
 
 
 class UpdateQuestionInput(_Model):
@@ -205,6 +209,18 @@ class QuestionOption(_Model):
     written_by: WrittenBy
     card: Optional[JustificationCard] = None
     warnings: list[str] = []
+    image_data_url: Optional[str] = None
+    solver_summary: Optional[str] = None
+
+
+class DiagramQuestionRequest(_Model):
+    paper_id: str
+    co_id: str
+    marks: int = Field(ge=1)
+    blooms_level: Optional[int] = Field(default=None, ge=1, le=6)
+    mode: Literal["describe", "upload"] = "describe"
+    description: str = Field(min_length=4, max_length=2000)
+    uploaded_image_data_url: Optional[str] = None
 
 
 # ---------- question assistant (Build paper side panel) ----------

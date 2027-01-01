@@ -8,12 +8,14 @@ from app.schemas.papers import (
     AlignRequest,
     AssistRequest,
     AssistResult,
+    DiagramQuestionRequest,
     JustificationCard,
     OptionsRequest,
     QuestionOption,
 )
 from app.services.cache import ai_cache
 from app.services.courses import bank_for_co, get_approved_course, get_paper
+from app.services.diagrams import generate_diagram_question
 from app.services.generator import align_textbook_question, assist_question, card_for, make_options
 from app.services.llm import LLMError
 
@@ -69,6 +71,34 @@ async def align(body: AlignRequest):
         return await align_textbook_question(
             course, co, body.book_question, body.marks, paper_id=body.paper_id
         )
+    except LLMError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@router.post("/diagram-question", response_model=QuestionOption)
+async def diagram_question(body: DiagramQuestionRequest):
+    """Create a question with a generated technical diagram ('describe') or
+    assign SymPy-verified solvable parameters to an uploaded complex diagram ('upload').
+    """
+    paper = await get_paper(body.paper_id)
+    course = await get_approved_course(paper["course_version_id"])
+    co = next((o for o in course["outcomes"] if o["co_id"] == body.co_id), None)
+    if co is None:
+        raise HTTPException(422, f"{body.co_id} is not a CO of this course.")
+    level = body.blooms_level or co["blooms_level"]
+    try:
+        return await generate_diagram_question(
+            course=course,
+            co=co,
+            marks=body.marks,
+            blooms_level=level,
+            mode=body.mode,
+            description=body.description,
+            uploaded_image_data_url=body.uploaded_image_data_url,
+            paper_id=body.paper_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     except LLMError as exc:
         raise HTTPException(503, str(exc)) from exc
 
