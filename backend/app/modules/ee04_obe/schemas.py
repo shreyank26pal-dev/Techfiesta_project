@@ -168,6 +168,7 @@ class CoSettingSessionResponse(BaseModel):
     first_view_diagnostics: list[dict[str, Any]] = Field(default_factory=list)
     draft_options: list[dict[str, Any]] = Field(default_factory=list)
     model_routing: dict[str, Any] = Field(default_factory=dict)
+    context_meta: dict[str, Any] = Field(default_factory=dict)
 
 
 CellValueType = Literal["3", "2", "1", "NA"] | None
