@@ -7,27 +7,27 @@
 
 ## 1. Canonical IDs (Must Match Across Both Databases)
 Always store these exact IDs in your MongoDB documents:
-- `course_id`: `"course-cs301"`
-- `co_id`: `"co-cs301-co1"` .. `"co-cs301-co5"` (or fetch dynamically from `/cos`)
-- `co_code`: `"CO1"` .. `"CO5"`
+- Primary Team 1 Next.js (`guru-ui`) course IDs: `"cs301-2026"` (`CO1`–`CO6`), `"cs302-2026"`, `"cs303-2026"`, `"cs301-2025"`
+- Legacy/EE01 demo course ID: `"course-cs301"` (`CO1`–`CO5`, `"co-cs301-co1"` .. `"co-cs301-co5"`)
+- Always fetch live COs dynamically from `/cos` before generating or tagging questions.
 
 ---
 
 ## 2. Endpoints Team 2 Calls on Port `8000`
 
-*(In local dev, include headers `X-Demo-User-Id: user-coord`, `X-Demo-Role: FACULTY`, `X-Demo-Name: Coordinator`)*
+*(In local dev, include headers `X-Demo-User-Id: fac-101`, `X-Demo-Role: FACULTY`, `X-Demo-Name: Dr. Ananya Kulkarni` — or `hod-201` / `HOD`)*
 
 1. **Fetch Finalized Course Outcomes (`1.1`):**
    ```http
-   GET http://127.0.0.1:8000/api/v1/obe/courses/course-cs301/cos
+   GET http://127.0.0.1:8000/api/v1/obe/courses/cs301-2026/cos
    ```
-2. **Fetch CO–PO–PSO Mapping Matrix (`1.2`):**
+2. **Fetch Full CO–PO–PSO Matrix & Validation Status (`1.2`):**
    ```http
-   GET http://127.0.0.1:8000/api/v1/obe/courses/course-cs301/mappings
+   GET http://127.0.0.1:8000/api/v1/obe/co-po-mapping/courses/cs301-2026
    ```
 3. **Fetch Documents Routed Directly to Assessment Alignment (`2.1`):**
    ```http
-   GET http://127.0.0.1:8000/api/v1/obe/courses/course-cs301/documents?target_destination=2.1_ASSESSMENT_ALIGNMENT
+   GET http://127.0.0.1:8000/api/v1/obe/courses/cs301-2026/documents?target_destination=2.1_ASSESSMENT_ALIGNMENT
    ```
 4. **Read Parsed Text/Tables of a Routed Document:**
    ```http
